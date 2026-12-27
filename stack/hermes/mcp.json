@@ -1,0 +1,10 @@
+{
+  "_comment": "Merge this into your Hermes profile config.yaml under mcp_servers (or use `hermes mcp add`). `env -u PYTHONPATH` keeps Hermes's own venv out of Freefall's Python.",
+  "mcp_servers": {
+    "freefall": {
+      "command": "/usr/bin/env",
+      "args": ["-u", "PYTHONPATH", "/Users/YOU/.local/bin/freefall", "mcp"],
+      "enabled": true
+    }
+  }
+}

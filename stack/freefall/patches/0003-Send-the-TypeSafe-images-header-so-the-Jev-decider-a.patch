@@ -1,0 +1,63 @@
+From e23a815a2e31e769e6e32de5920d975ec45227ff Mon Sep 17 00:00:00 2001
+From: Alex Bouchard <alex@midnightdev.dev>
+Date: Tue, 22 Dec 2026 11:54:57 -0600
+Subject: [PATCH 3/3] Send the TypeSafe images header so the Jev decider
+ accepts screenshots
+
+TypeSafe refuses a request that carries an image and no TypeSafe-Danger-Zone-Images
+header with 400, so every Jev decide call with a screen frame failed. Send the
+header only when images are attached on the direct TypeSafe path.
+---
+ src/freefall/decide/jev.py    |  7 ++++++-
+ tests/test_openai_adapters.py | 10 ++++++++++
+ 2 files changed, 16 insertions(+), 1 deletion(-)
+
+diff --git a/src/freefall/decide/jev.py b/src/freefall/decide/jev.py
+index bbb641a..94f9e53 100644
+--- a/src/freefall/decide/jev.py
++++ b/src/freefall/decide/jev.py
+@@ -65,11 +65,16 @@ class JevDecider:
+             }
+             evidence["frames"] = list(assets)
+             body["assets"] = assets
++        headers = {"Authorization": f"Bearer {key}"}
++        if images and not self.openrouter:
++            # TypeSafe keeps images in its Danger Zone: a request with an image
++            # and no such header is refused with 400.
++            headers["TypeSafe-Danger-Zone-Images"] = "true"
+         async with httpx.AsyncClient(timeout=30) as client:
+             response = await client.post(
+                 f"{self.base_url}/{path}",
+                 json=body,
+-                headers={"Authorization": f"Bearer {key}"},
++                headers=headers,
+             )
+             response.raise_for_status()
+             rows = []
+diff --git a/tests/test_openai_adapters.py b/tests/test_openai_adapters.py
+index 6c476eb..a1b130f 100644
+--- a/tests/test_openai_adapters.py
++++ b/tests/test_openai_adapters.py
+@@ -77,12 +77,22 @@ class AdapterTests(IsolatedAsyncioTestCase):
+             body = json.loads(request.content)
+             self.assertEqual(body["questions"]["done"]["type"], "noul")
+             self.assertEqual(body["assets"][body["state"]["frames"][0]]["data_base64"], "YWJj")
++            self.assertEqual(request.headers.get("typesafe-danger-zone-images"), "true")
+             return httpx.Response(200, json={"answers": {"done": {"type": "noul", "noul": 0.9}}})
+ 
+         with mock_http(handle):
+             result = await JevDecider(api_key="test").decide(QUESTIONS[:1], images=[FRAME])
+         self.assertEqual(result[0].probability, 0.9)
+ 
++    async def test_jev_text_only_has_no_images_header(self):
++        def handle(request):
++            self.assertNotIn("typesafe-danger-zone-images", request.headers)
++            return httpx.Response(200, json={"answers": {"done": {"type": "noul", "noul": 0.4}}})
++
++        with mock_http(handle):
++            result = await JevDecider(api_key="test").decide(QUESTIONS[:1], text="hi")
++        self.assertEqual(result[0].probability, 0.4)
++
+     async def test_jev_openrouter(self):
+         def handle(request):
+             self.assertEqual(str(request.url), "https://openrouter.ai/api/v1/decisions")

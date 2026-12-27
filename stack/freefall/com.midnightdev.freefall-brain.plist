@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Evil Twin: Freefall brain at login.
+  Template — install-freefall.sh substitutes __HOME__ and __BRAIN__ and writes
+  ~/Library/LaunchAgents/com.midnightdev.freefall-brain.plist.
+  The wrapper reads keys from ~/.config/freefall/keys.env; no keys live here.
+
+  Stop:    launchctl bootout gui/$(id -u)/com.midnightdev.freefall-brain
+  Start:   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.midnightdev.freefall-brain.plist
+  Restart: launchctl kickstart -k gui/$(id -u)/com.midnightdev.freefall-brain
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.midnightdev.freefall-brain</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>__BRAIN__</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>__HOME__</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>__HOME__/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<key>FREEFALL_HOME</key>
+		<string>__FREEFALL_HOME__</string>
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>ThrottleInterval</key>
+	<integer>30</integer>
+	<key>StandardOutPath</key>
+	<string>__HOME__/Library/Logs/freefall-brain.log</string>
+	<key>StandardErrorPath</key>
+	<string>__HOME__/Library/Logs/freefall-brain.log</string>
+</dict>
+</plist>
