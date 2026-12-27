@@ -98,22 +98,25 @@ config. That single header is patch `0003`.
 Each patch has its upstream tests included (Swift `FrameGateDriftTests` /
 `SafetyTests` / `ClientTests`, Python `test_openai_adapters.py`).
 
-### Open follow-ups raised in the CodeRabbit review of the patches
+### Upstream status of the patches (better versions exist on GitHub)
 
-These change Swift code that would need a rebuild and re-test, so they are
-recorded here rather than applied to the patch files:
+The three patch files here are the **first versions**, taken from the v0.2.0
+line. The same work has since been developed into review-hardened PRs on
+[walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) from
+[abouchard11/freefall](https://github.com/abouchard11/freefall):
 
-- **0001:** `FrameGate.feed` measures a cell against the stored baseline. If a
-  cell moved while a *distant* cell triggered the emission, that cell's
-  baseline stays old and a later small move can be missed; also compare
-  against the last emitted frame.
-- **0002:** the heartbeat JPEG cache is consulted before the Private-mode
-  eligibility checks (bound process alive, target window visible); clear
-  `lastEncoded` on those early returns so a dead target cannot keep emitting
-  a cached frame.
-- **0002 / `BuddyModel`:** after a Live session ends, `micLevel` can stay just
-  above the `0.001` fast-step threshold, so an idle overlay keeps stepping at
-  60 Hz — clamp the level or use the same threshold as the smoothing.
+| Our patch | Upstream PR | What the PR adds over our copy |
+|---|---|---|
+| `0001` changed rects | [#2890](https://github.com/walidboulanouar/freefall/pull/2890), branch `pr/changed-rects` (`212a803`) | Refuses a click only when main would and the change is within 48 px of the target or in its row/column band (±16 px), or when separate rects are unknown / don't add up to the bounding box (falls back to the box). `FrameGate` keeps a per-cell min/max range since that cell was last reported, so a fade or reversal can't slip under the threshold, and the baseline moves to the last reported frame. Covered by tests for every review case. |
+| `0002` idle CPU | [#2891](https://github.com/walidboulanouar/freefall/pull/2891), branch `pr/idle-cpu` (`b61f2da`) | The slower idle timer and the unchanged-screenshot reuse **after the privacy checks** (with a byte-for-byte compare) already landed on main in [`97ea463`](https://github.com/walidboulanouar/freefall/commit/97ea463fa60fb9d44dce1b1114b1c0ff58abacb9) (PR body credits the PR). What is left in the PR is the password-mask change covering only the pixels the mask covers instead of the whole screen. The PR version also clears the cached JPEG before the fresh privacy checks and resets `micLevel` to 0 when input goes quiet, so the overlay actually drops back to the idle step. |
+| — | [#3011](https://github.com/walidboulanouar/freefall/pull/3011) | Recover Mac screen capture after a monitor disconnects or the stream stalls (not in our patches). |
+
+The three earlier CodeRabbit notes on our v0.2.0 patch copies (cell baseline,
+cache consulted before the privacy checks, `micLevel` stuck above the fast-step
+threshold) are all addressed in those PR branches. We pin the v0.2.0 copies
+because the whole Evil Twin stack (app build, `always_ask` gate behaviour)
+was recorded and tested on 0.2.0; anyone on 0.3.1+ gets the reviewed versions
+from main / the PRs.
 
 ## 5. The captcha flow, step by step
 
