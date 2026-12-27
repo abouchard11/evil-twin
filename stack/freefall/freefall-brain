@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Start one Freefall brain with every model key this Mac has.
+
+Freefall.app reuses whichever brain is listening on port 8765, so starting it
+here gives the app every key below (an app-started brain gets only Keychain
+keys). Agents' `freefall mcp` reach this brain only while the app is open;
+with the app closed the brain answers "offline" and each agent runs its own
+dry-run-only session.
+
+Keys already in the environment win; missing ones are read from
+$FREEFALL_ENV_FILE (default ~/.config/freefall/keys.env). Nothing is printed
+except key names. Extra arguments go straight to `freefall serve` (e.g.
+--provider openai-compatible:my-model).
+
+Installed to ~/.local/bin/freefall-brain by stack/freefall/install-freefall.sh
+and started at login by the LaunchAgent com.midnightdev.freefall-brain.
+
+Environment:
+  FREEFALL_HOME      Freefall source folder (default ~/dev/freefall)
+  FREEFALL_ENV_FILE  keys file (default ~/.config/freefall/keys.env)
+  FREEFALL_PORT      port for the brain (default 8765)
+"""
+
+import os
+import sys
+from pathlib import Path
+
+# Key names Freefall reads. Add your provider's variable here if it is not
+# listed — the config only names the env var; the wrapper must pass it through.
+KEY_NAMES = (
+    "OPENUNCENSORED_API_KEY",
+    "TYPESAFE_API_KEY",
+    "OPENROUTER_API_KEY",
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
+    "VENICE_API_KEY",
+    "DEEPSEEK_API_KEY",
+)
+
+
+def parse_env_file(path: Path) -> dict[str, str]:
+    """Minimal KEY=VALUE reader (comments, optional quotes, export prefix)."""
+    values: dict[str, str] = {}
+    if not path.is_file():
+        return values
+    for raw in path.read_text().splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export "):]
+        if "=" not in line:
+            continue
+        name, _, value = line.partition("=")
+        name = name.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        else:
+            # Drop a trailing `# comment` on unquoted values so pasted examples
+            # never forward the comment as part of the key.
+            for sep in (" #", "\t#"):
+                if sep in value:
+                    value = value.split(sep, 1)[0].rstrip()
+                    break
+        if name:
+            values[name] = value
+    return values
+
+
+def main() -> None:
+    home = Path(os.environ.get("FREEFALL_HOME", "~/dev/freefall")).expanduser()
+    env_file = Path(os.environ.get("FREEFALL_ENV_FILE", "~/.config/freefall/keys.env")).expanduser()
+
+    env = dict(os.environ)
+    from_file = parse_env_file(env_file)
+    loaded = []
+    for name in KEY_NAMES:
+        if not env.get(name) and from_file.get(name):
+            env[name] = from_file[name]
+        if env.get(name):
+            loaded.append(name)
+    print(f"freefall-brain: keys available: {', '.join(loaded) or 'none'}", file=sys.stderr, flush=True)
+
+    freefall = home / ".venv" / "bin" / "freefall"
+    if not freefall.exists():
+        sys.exit(f"freefall-brain: {freefall} not found — run install.sh first (or set FREEFALL_HOME)")
+
+    env.setdefault("FREEFALL_HOME", str(home))
+    os.execve(str(freefall), [str(freefall), "serve", *sys.argv[1:]], env)
+
+
+if __name__ == "__main__":
+    main()

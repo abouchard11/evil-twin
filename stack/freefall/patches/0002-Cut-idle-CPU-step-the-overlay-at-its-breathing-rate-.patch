@@ -1,0 +1,204 @@
+From effd2e45973dde2049393a2cf2b7a5b2e1003002 Mon Sep 17 00:00:00 2001
+From: Alex Bouchard <alex@midnightdev.dev>
+Date: Sun, 20 Dec 2026 15:09:18 -0600
+Subject: [PATCH 2/3] Cut idle CPU: step the overlay at its breathing rate and
+ reuse heartbeat JPEGs
+
+The overlay timer ran at 60 Hz and republished the pose every tick, so an
+idle companion redrew SwiftUI 60 times a second just to breathe. It now
+steps at 60 Hz only while something animates (flying, the mic, a countdown,
+ink, a moving pointer) and at 12 Hz for the idle breath, 4 Hz when hidden.
+
+Capture also re-encoded a full JPEG for every heartbeat frame although the
+pixels were unchanged; it now resends the last encoded frame. The overlay
+was about two thirds of idle CPU; with capture paused the app sits at ~1.2%.
+---
+ app/Sources/FreefallClient/Capture.swift      | 15 ++++++-
+ .../FreefallClient/UI/BuddyModel.swift        | 12 +++++
+ app/Sources/FreefallClient/UI/Overlay.swift   | 45 +++++++++++++++++--
+ .../FreefallClientTests/ClientTests.swift     | 24 ++++++++++
+ 4 files changed, 91 insertions(+), 5 deletions(-)
+
+diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClient/Capture.swift
+index 769fdd5..2bf958b 100644
+--- a/app/Sources/FreefallClient/Capture.swift
++++ b/app/Sources/FreefallClient/Capture.swift
+@@ -74,6 +74,9 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
+     var gate = FrameGate()
+     var seq: UInt32 = 0
+     var lastSent: Double = -1
++    /// The last encoded frame, reused for heartbeat frames: an unchanged
++    /// picture needs no new JPEG, so a quiet screen costs no encode.
++    var lastEncoded: (jpeg: Data, width: Int, height: Int, windows: Int?)?
+     let ci = CIContext(options: [.cacheIntermediates: false])
+     var display: DisplayGeometry
+     public private(set) var framesSeen = 0
+@@ -330,6 +333,7 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
+         stopLock.lock()
+         _stopped = true
+         stopLock.unlock()
++        lastEncoded = nil
+         let s = stream
+         stream = nil
+         Task { try? await s?.stopCapture() }
+@@ -378,7 +382,13 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
+         guard !stopped else { return }
+         let jpeg: Data?
+         var windows: Int?
+-        if options.guardsFrames {
++        var encoded = false
++        if changed?.isEmpty == true, let last = lastEncoded, last.width == width, last.height == height {
++            // A heartbeat on an unchanged picture: send the last JPEG again,
++            // nothing to encode.
++            jpeg = last.jpeg
++            windows = last.windows
++        } else if options.guardsFrames {
+             // Private mode: only while the bound process instance is
+             // alive, and only the pixels inside its own window rectangles,
+             // whatever the capture filter returned. No window here: send nothing.
+@@ -388,12 +398,15 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
+             else { return }
+             windows = out.windows
+             jpeg = out.jpeg
++            encoded = true
+             // The process may have exited while encoding: drop the frame.
+             guard boundAlive(id) else { return }
+         } else {
+             jpeg = Self.jpeg(pb, quality: options.jpegQuality, context: ci)
++            encoded = true
+         }
+         guard let jpeg, !stopped else { return }
++        if encoded { lastEncoded = (jpeg, width, height, windows) }
+         send(jpeg, width: width, height: height, changed: changed, rects: rects, area: area, windows: windows)
+     }
+ 
+diff --git a/app/Sources/FreefallClient/UI/BuddyModel.swift b/app/Sources/FreefallClient/UI/BuddyModel.swift
+index bbac159..5c55872 100644
+--- a/app/Sources/FreefallClient/UI/BuddyModel.swift
++++ b/app/Sources/FreefallClient/UI/BuddyModel.swift
+@@ -106,6 +106,18 @@ public final class BuddyModel: ObservableObject {
+     public var followPointer = true
+     /// Global frame of the visible pill (for click routing), set by the view.
+     public var pillRect: CGRect?
++
++    /// True while something besides the idle breath is animating: flying,
++    /// the mic, a countdown, a bubble, ink, an error shake or a landing
++    /// callback. The overlay steps at 60 Hz then and breathes at 12 Hz
++    /// otherwise (see `OverlayController.stepInterval`).
++    public var wantsFastSteps: Bool {
++        if state != .idle && state != .listening { return true }
++        if micLevel > 0.001 || rawLevel > 0.001 { return true }
++        if flight != nil || tracePath != nil || !landing.isEmpty { return true }
++        if bubble != nil || confirm != nil || errorStart != nil || ripple != nil || burstStart != nil || !ink.isEmpty { return true }
++        return false
++    }
+     public var onStop: (() -> Void)?
+     public var onConfirm: ((String, Bool) -> Void)?
+ 
+diff --git a/app/Sources/FreefallClient/UI/Overlay.swift b/app/Sources/FreefallClient/UI/Overlay.swift
+index 397b03d..40f6de9 100644
+--- a/app/Sources/FreefallClient/UI/Overlay.swift
++++ b/app/Sources/FreefallClient/UI/Overlay.swift
+@@ -209,6 +209,8 @@ public final class OverlayController {
+     var panels: [OverlayPanel] = []
+     var timer: Timer?
+     var observer: NSObjectProtocol?
++    var lastPointer: CGPoint = .zero
++    var fastUntil: Double = 0
+ 
+     public init(model: BuddyModel = BuddyModel()) {
+         self.model = model
+@@ -217,10 +219,9 @@ public final class OverlayController {
+     public func show() {
+         drawing.show()
+         rebuild()
+-        timer?.invalidate()
+-        let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.step() }
+-        RunLoop.main.add(t, forMode: .common)
+-        timer = t
++        lastPointer = Displays.pointer
++        fastUntil = 0
++        schedule(after: 1.0 / 60)
+         if observer == nil {
+             observer = NotificationCenter.default.addObserver(
+                 forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+@@ -269,8 +270,44 @@ public final class OverlayController {
+         }
+     }
+ 
++    /// One-shot timer, re-armed after every step: the rate follows what the
++    /// companion is doing, so an idle overlay is not redrawn 60 times a
++    /// second. The idle breath is slow enough for 12 Hz, and a hidden
++    /// companion only checks for changes 4 times a second.
++    private func schedule(after delay: Double) {
++        timer?.invalidate()
++        let t = Timer(timeInterval: delay, repeats: false) { [weak self] _ in self?.tick() }
++        RunLoop.main.add(t, forMode: .common)
++        timer = t
++    }
++
++    private func tick() {
++        guard timer != nil else { return }  // hidden since it was scheduled
++        step()
++        schedule(after: nextInterval())
++    }
++
++    func nextInterval() -> Double {
++        Self.stepInterval(visible: model.visible, fast: fast)
++    }
++
++    /// 60 Hz while flying, talking, counting down, drawing or moving the
++    /// pointer; the idle breath at 12 Hz; a hidden buddy at 4 Hz.
++    var fast: Bool {
++        BuddyModel.now < fastUntil || model.wantsFastSteps || !drawing.store.items.isEmpty
++    }
++
++    static func stepInterval(visible: Bool, fast: Bool) -> Double {
++        if !visible { return 0.25 }
++        return fast ? 1.0 / 60 : 1.0 / 12
++    }
++
+     func step() {
+         let pointer = Displays.pointer
++        let now = BuddyModel.now
++        // The pointer moving wakes the 60 Hz spring for the follow animation.
++        if hypot(pointer.x - lastPointer.x, pointer.y - lastPointer.y) > 0.5 { fastUntil = now + 0.4 }
++        lastPointer = pointer
+         model.advance(pointer: pointer)
+         drawing.step(pointer: pointer, now: model.pose.time)
+         // Clicks pass through except over a pill.
+diff --git a/app/Tests/FreefallClientTests/ClientTests.swift b/app/Tests/FreefallClientTests/ClientTests.swift
+index 12398cd..6794550 100644
+--- a/app/Tests/FreefallClientTests/ClientTests.swift
++++ b/app/Tests/FreefallClientTests/ClientTests.swift
+@@ -666,6 +666,30 @@ import Testing
+         #expect(BuddyState(label: "whatever") == .idle)
+     }
+ 
++    @Test func overlayStepsFasterOnlyWhileSomethingAnimates() {
++        // 60 Hz while flying, talking, counting down, drawing or moving the pointer.
++        #expect(OverlayController.stepInterval(visible: true, fast: true) == 1.0 / 60)
++        // Idle breath runs at 12 Hz; a hidden buddy only checks 4 times a second.
++        #expect(OverlayController.stepInterval(visible: true, fast: false) == 1.0 / 12)
++        #expect(OverlayController.stepInterval(visible: false, fast: true) == 0.25)
++        #expect(OverlayController.stepInterval(visible: false, fast: false) == 0.25)
++        let m = BuddyModel()
++        m.set(state: .listening, text: "Listening")
++        #expect(!m.wantsFastSteps)  // waiting for a request: the idle breath
++        m.set(state: .idle, text: "")
++        #expect(!m.wantsFastSteps)
++        m.set(state: .thinking, text: "Thinking")
++        #expect(m.wantsFastSteps)
++        m.set(state: .listening, text: "Listening")
++        m.micLevel = 0.4
++        #expect(m.wantsFastSteps)  // push-to-talk or Live is open
++        m.micLevel = 0
++        m.requestConfirm(id: "c1", summary: "Press Search", countdown: 3)
++        #expect(m.wantsFastSteps)  // a countdown is running
++        m.answerConfirm(false)
++        #expect(!m.wantsFastSteps)
++    }
++
+     @Test func confirmationCountsDownPausesOnHoverAndTimesOutToNo() {
+         let m = BuddyModel()
+         var answer: Bool?

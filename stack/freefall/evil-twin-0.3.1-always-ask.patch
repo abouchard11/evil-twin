@@ -1,0 +1,106 @@
+From e03a2038f4b3ca0b3d437fbf16a2d8221994f4be Mon Sep 17 00:00:00 2001
+From: Alex Bouchard <alex@midnightdev.dev>
+Date: Sun, 27 Dec 2026 02:01:18 -0600
+Subject: [PATCH] Local shared-use: always_ask=false lets confirmations off
+ skip forced asks
+
+---
+ src/freefall/cli.py             |  1 +
+ src/freefall/config.py          |  4 ++++
+ src/freefall/safety/gate.py     |  6 +++++-
+ src/freefall/server/dispatch.py |  1 +
+ tests/test_gate_always_ask.py   | 14 ++++++++++++++
+ 5 files changed, 25 insertions(+), 1 deletion(-)
+
+diff --git a/src/freefall/cli.py b/src/freefall/cli.py
+index 987533d..46e04fe 100644
+--- a/src/freefall/cli.py
++++ b/src/freefall/cli.py
+@@ -1031,6 +1031,7 @@ async def _run_async(args, cfg: Config) -> int:
+         live=live,
+         confirmations=cfg.confirmations and not getattr(args, "no_confirm", False),
+         fast_path=cfg.risk_fast_path,
++        always_ask=cfg.always_ask,
+     )
+     tasks = TaskStore(Path(cfg.data_dir) / "tasks.sqlite", session=tele.session_id)
+     from .act.ax import element_chain
+diff --git a/src/freefall/config.py b/src/freefall/config.py
+index f6d209f..147c671 100644
+--- a/src/freefall/config.py
++++ b/src/freefall/config.py
+@@ -225,6 +225,10 @@ class Config:
+     # that started this brain can turn it off per session (session.create
+     # `confirmations: false`); other clients can only turn it on.
+     confirmations: bool = True
++    # Credentials, signatures and payments ask even with confirmations off
++    # (upstream rule). False: with confirmations off they run too, so only
++    # quit and close shortcuts ask (local shared-use setting for Alex).
++    always_ask: bool = True
+     # Providers and deciders an MCP caller (freefall_run_task) or the client's
+     # live.start may choose besides `provider`, `decider` and `live_provider`
+     # (safety/egress.py). Local ones are always allowed. An entry without a
+diff --git a/src/freefall/safety/gate.py b/src/freefall/safety/gate.py
+index 004e29b..25e0e3c 100644
+--- a/src/freefall/safety/gate.py
++++ b/src/freefall/safety/gate.py
+@@ -2316,6 +2316,7 @@ class SafetyGate:
+         confirmations: bool = True,
+         platform: str | None = None,
+         fast_path: bool = True,
++        always_ask: bool = True,
+     ):
+         self.fast_path = fast_path
+         # The client's OS (session.create); None: the brain's own OS.
+@@ -2329,6 +2330,9 @@ class SafetyGate:
+         self.confirm = confirm
+         self.live = live
+         self.confirmations = confirmations
++        # `always_ask` is the rule method below; this is the switch for the
++        # forced asks it and the unread-target check add with confirmations off.
++        self.always_ask_on = always_ask
+         self.held: set[str] = set()
+         # Typed since the last Return (TYPED_LINE_CAP); updated in finalize.
+         # The server gives every gate of a session the session's record.
+@@ -2800,7 +2804,7 @@ class SafetyGate:
+             v = Verdict(
+                 "confirm", "a key or mouse button is held (fast path withdrawn)", None, v.decision_ms, v.backend
+             )
+-        if v.action == "confirm" and not self.confirmations and not v.force:
++        if v.action == "confirm" and not self.confirmations and (not v.force or not self.always_ask_on):
+             closes = self.closes(cmd)
+             if closes:
+                 # Quit and close shortcuts ask even with confirmations off.
+diff --git a/src/freefall/server/dispatch.py b/src/freefall/server/dispatch.py
+index 7efd498..0c2403b 100644
+--- a/src/freefall/server/dispatch.py
++++ b/src/freefall/server/dispatch.py
+@@ -138,6 +138,7 @@ class WireGate(SafetyGate):
+             confirmations=getattr(session, "confirmations", True),
+             platform=getattr(session, "platform", None),
+             fast_path=cfg.risk_fast_path,
++            always_ask=cfg.always_ask,
+         )
+ 
+         self.held = session.held
+diff --git a/tests/test_gate_always_ask.py b/tests/test_gate_always_ask.py
+index bdb0b6b..23e73c4 100644
+--- a/tests/test_gate_always_ask.py
++++ b/tests/test_gate_always_ask.py
+@@ -1034,3 +1034,17 @@ def test_rust_client_refusal_on_a_password_field_asks_then_resends(monkeypatch,
+             assert (await work) == ['type "hunter2" (ok)']
+ 
+     run(go())
++
++
++@pytest.mark.parametrize("platform", PLATFORMS)
++def test_always_ask_off_lets_credentials_run_with_confirmations_off(platform):
++    """Local shared-use setting (always_ask = false in config.toml): with
++    confirmations off, a sign-in field types without asking. Quit and close
++    shortcuts still ask."""
++    asked = []
++    g = gate(platform, asked=asked, always_ask=False)
++    v = verdict(g, line('type #1 "sam.rivera"', el(platform, 1, "field", "Username")))
++    assert v.action == "allow" and not asked, (v, asked)
++    combo = {"macos": "cmd+q", "windows": "alt+f4", "linux": "ctrl+q"}[platform]
++    verdict(gate(platform, asked=asked, always_ask=False), line(f"press {combo}"))
++    assert [raw for raw, _ in asked] == [f"press {combo}"] and "quits or closes" in asked[0][1], asked

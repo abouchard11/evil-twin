@@ -1,0 +1,158 @@
+# Evil Twin
+
+**Your agent uses your Mac while you keep using it.**
+
+A second, visible cursor that works the same desktop you're typing in — and never touches your mouse.
+
+*Demo video and GIF land with the recording — see [assets/README.md](assets/README.md). In the take: left, Chrome + the blue agent cursor solving a real reCAPTCHA v2; right, a text window where the real pointer keeps typing. The pointer never moves.*
+
+```bash
+git clone https://github.com/abouchard11/evil-twin.git && cd evil-twin && ./install.sh
+```
+
+---
+
+## What it is
+
+Three MIT projects, glued into one shared-use desktop agent:
+
+| Piece | What it does | Ours? |
+|---|---|---|
+| **[Freefall](https://github.com/walidboulanouar/freefall)** v0.2.0 (app + brain) | Plans a task with your model, checks each action against a safety gate, posts input **to the target process** (background CGEvent / AX) so the real pointer stays put. | Three patches on top (below). |
+| **[cua-driver](https://github.com/trycua/cua)** | Draws the **blue agent cursor** overlay (arc → loop → ripple click) and can also click/read windows over its own API. | Setup script + `blue_click.py`. |
+| **[Hermes Agent](https://github.com/NousResearch/hermes-agent)** | MCP client + skills + model keys. The agent calls Freefall's MCP server like any other tool. | MCP entry, agent contract, two skills. |
+
+> We didn't build Hermes, Freefall or cua-driver. We made them work together as one shared-use desktop agent, wrote the patches they needed, and recorded the proof.
+
+Bring your own model. The demo uses a planner (DeepSeek 4.1 Flash via OpenUncensored) and a safety decider (TypeSafe Jev). Any OpenAI-compatible provider works — see `stack/freefall/config.toml.example`.
+
+---
+
+## Why it's different
+
+- **No pointer hijack.** Background clicks are posted to the target process (`CGEvent` to pid / AX press). The real pointer stays where you left it — `demo/run_captcha.py` records `NSEvent.mouseLocation` before and after a full run and prints the delta: **0 px**.
+- **You can see the agent.** cua-driver's `cua.default` agent cursor draws an arc → loop → ripple click where the agent is working, on screen, without moving your mouse. (macOS Reduce Motion hides the animation; the setup script turns it off for the daemon.)
+- **It solves a real challenge.** Not a sandbox: a real Google reCAPTCHA v2 — checkbox → image grid → VERIFY → Submit → *"Verification Success... Hooray!"* — while a person types in another window.
+- **Reproducible.** `demo/run_captcha.py` is the whole run, scripted: find the window, read the AX tree and screenshot, click, solve the grid, assert the success text.
+- **One installer.** `./install.sh` pins Freefall v0.2.0, applies our patches, builds the app with a stable local signature, writes the config, wires the LaunchAgent, sets up cua-driver and prints the Hermes MCP snippet.
+
+---
+
+## Quickstart
+
+**Requirements:** macOS 14+ (Apple Silicon or Intel), Xcode Command Line Tools (Swift 6), Python 3.11+ or `uv`, `git`. Permissions: Screen Recording, Accessibility, Input Monitoring (the installer tells you what's missing).
+
+```bash
+git clone https://github.com/abouchard11/evil-twin.git
+cd evil-twin
+./install.sh            # Freefall v0.2.0 + patches + app, config, LaunchAgent, cua-driver, Chrome helpers
+```
+
+Then:
+
+1. **Add model keys** to `~/.config/freefall/keys.env` (one `KEY=value` per line — see `stack/freefall/config.toml.example` for which names are read), then restart the brain so it picks them up:
+
+   ```bash
+   launchctl kickstart -k gui/$(id -u)/com.midnightdev.freefall-brain
+   # then quit and reopen Freefall.app — the v0.2.0 app does not reconnect to a restarted brain on its own
+   ```
+
+   ```dotenv
+   OPENUNCENSORED_API_KEY=...   # planner (OpenAI-compatible base URL in config.toml)
+   TYPESAFE_API_KEY=...         # Jev safety decider
+   ```
+
+   The demo's image-grid classifier is separate from the brain: set `EVIL_TWIN_VISION_API_KEY` (or `OPENAI_API_KEY`) and optionally `EVIL_TWIN_VISION_MODEL` / `EVIL_TWIN_VISION_BASE_URL` in the shell that runs `demo/run_captcha.py`.
+
+2. **Wire Hermes** — merge `stack/hermes/mcp.json` into your Hermes `config.yaml` (or `<profile>/config.yaml`) and copy the two skills:
+
+   ```bash
+   cp -R stack/hermes/skills/freefall-desktop-agent stack/hermes/skills/mac-screen-control \
+         ~/.hermes/profiles/<profile>/skills/
+   ```
+
+   In `mcp.json`, replace `/Users/YOU` with your home directory (`$HOME`) — or use the exact line `./install.sh` prints at the end.
+
+   `stack/hermes/prompt.md` is the one-paragraph agent contract (shared-use, background, confirmations off).
+
+3. **Start the app.** The installer's LaunchAgent starts the *brain* at login; open Freefall.app once yourself (it connects to the brain), and check:
+
+   ```bash
+   ~/.local/bin/freefall doctor
+   cua-driver status
+   ```
+
+4. **Try the demo** on a visible Chrome window (with **View → Developer → Allow JavaScript from Apple Events** on for the automatic image-grid path):
+
+   ```bash
+   python3 demo/run_captcha.py --open https://www.google.com/recaptcha/api2/demo
+   ```
+
+   Grid tiles are read through the same-origin challenge iframe, so the google.com demo URL is the path that fully works unattended; the local `demo/page` page works for the checkbox and Submit flow (its reCAPTCHA iframe is cross-origin).
+
+Run `./install.sh --help` for the flags (`--freefall-dir`, `--brain-only`, `--no-cua`, `--with-always-ask` on v0.3.1, …).
+
+---
+
+## What's ours vs upstream
+
+| Patch | File | What it changes |
+|---|---|---|
+| Separate changed rects | `stack/freefall/patches/0001-*.patch` | `FrameGate` reports each changed rectangle instead of one bounding box; `Safety` only marks points stale inside the rect that actually changed. Two distant changes no longer stale the space between them. |
+| Idle CPU | `stack/freefall/patches/0002-*.patch` | The companion overlay steps at its breathing rate (12 Hz idle, 60 Hz while animating) instead of a 60 Hz timer, and quiet heartbeats reuse the last encoded JPEG instead of re-encoding it. |
+| Jev images header | `stack/freefall/patches/0003-*.patch` | Sends `TypeSafe-Danger-Zone-Images: true` when the Jev decider gets a screenshot; TypeSafe otherwise refuses the request with 400. |
+| `always_ask` switch *(optional, v0.3.1 only)* | `stack/freefall/evil-twin-0.3.1-always-ask.patch` | `always_ask = false` lets `confirmations = false` skip the forced credential/signature/payment asks too. Quit and close still ask. |
+
+Plus: the cua-driver cursor setup, the Hermes MCP entry + skills, the Chrome JXA bridge, the demo page, `run_captcha.py`, recorder/editor scripts.
+
+We stay on **v0.2.0 + patches** because Freefall 0.2.0's 756-line safety gate treats `confirmations = false` as "only quit/close ask", which is what lets the agent type a sign-in and submit a form without a human in the loop. The `always_ask` patch brings the same behaviour to v0.3.1. The same changes are open upstream as review-hardened PRs ([#2890](https://github.com/walidboulanouar/freefall/pull/2890) changed rects, [#2891](https://github.com/walidboulanouar/freefall/pull/2891) idle CPU + screenshot reuse, [#3011](https://github.com/walidboulanouar/freefall/pull/3011) capture recovery) — see [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md#upstream-status-of-the-patches-better-versions-exist-on-github).
+
+---
+
+## Architecture
+
+```
+Hermes (MCP client, skills)
+  │  mcp__freefall__freefall_run_task / freefall_act / freefall_observe
+  ▼
+Freefall brain  ── ws://127.0.0.1:8765 ──►  Freefall.app (companion)
+  │  planner (your model) + Jev safety gate        │  AX tree + screen frames
+  │                                                │  background CGEvent to pid
+  ▼                                                ▼
+cua-driver  ── agent cursor overlay (cua.default)  Chrome / any app
+  └─ blue_click.py: read window, click by pixel or AX, never move the pointer
+```
+
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · why each patch exists: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) · measured numbers: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+---
+
+## Limitations (read before you file an issue)
+
+- **macOS only.** Freefall's app is macOS; its brain has Linux/Windows clients upstream. cua-driver has Linux/Windows builds, but this recipe is tested on macOS only.
+- **TCC permissions are per-signature.** Rebuilding the app ad-hoc drops Screen Recording/Accessibility. The installer uses Freefall's `FREEFALL_LOCAL_SIGN=1` stable local identity so you only grant them once.
+- **Reduce Motion hides the agent cursor animation.** The setup script runs the daemon with `--cursor-reduced-motion off`.
+- **reCAPTCHA is flaky by nature.** The challenge can pass instantly or refresh after ~2 minutes. `run_captcha.py` retries; the demo takes a few tries.
+- **Captcha solving and automation may be against a site's terms.** Fine for demos and your own forms; check the sites you target.
+- **Version pinning.** Freefall v0.2.0 is pinned deliberately; newer Freefall releases changed the gate. The 0.3.1 patch is provided for that path but is not what the video was recorded on.
+- **The model bills you.** Planner + decider calls go to whichever providers you configure.
+
+---
+
+## Credits
+
+| | |
+|---|---|
+| **Freefall** | Walid Boulanouar and contributors — MIT |
+| **Hermes Agent** | Nous Research — MIT |
+| **cua-driver** | Cua AI, Inc. — MIT |
+| **Camoufox** | daijro and contributors — MPL-2.0 (optional browser engine) |
+| **Evil Twin** | Alex Bouchard and contributors — MIT |
+
+See [NOTICE.md](NOTICE.md) for the full texts.
+
+---
+
+⭐ **If this saves you from a hijacked pointer, star the repo:** <https://github.com/abouchard11/evil-twin>
+
+Built by [Alex Bouchard](https://github.com/abouchard11) · [@AlexBouchardAI](https://x.com/AlexBouchardAI) · [midnightdev.dev](https://midnightdev.dev)

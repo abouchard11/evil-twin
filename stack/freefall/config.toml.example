@@ -1,0 +1,37 @@
+# Freefall config for Evil Twin — copy to ~/.config/freefall/config.toml
+# (the installer writes this for you if no config exists).
+#
+# No key values live here. Keys are read from the environment at call time;
+# the brain wrapper (stack/freefall/freefall-brain) loads them from
+# ~/.config/freefall/keys.env into the environment before `freefall serve`.
+
+# Planner: any OpenAI-compatible endpoint (provider name = slot "openai-compatible:<model>").
+provider = "openai-compatible:deepseek-v4.1-flash-1214-uncensored"
+
+# Safety decider. "jev" calls TypeSafe directly with TYPESAFE_API_KEY;
+# "jev:openrouter:typesafe/jev-1.14" routes it through OPENROUTER_API_KEY.
+decider = "jev"
+risk_timeout_s = 8.0
+
+# More room than the defaults (600 tokens, 6 turns, 120 s): a click that goes
+# stale costs turns.
+max_tokens = 2000
+max_turns = 12
+max_seconds = 240.0
+
+# Shared-use mode: act without stopping for a click. On pinned Freefall v0.2.0
+# this alone means only quit/close shortcuts still ask.
+confirmations = false
+
+# v0.3.1 + evil-twin-0.3.1-always-ask.patch only: also skip the forced
+# credential / signature / payment asks. Ignored by v0.2.0.
+always_ask = false
+
+[base_urls]
+openai-compatible = "https://api.openuncensored.com/v1"
+# vllm = "https://api.venice.ai/api/v1"      # optional second slot
+
+[keys]
+# Each slot names the environment variable that holds its key.
+openai-compatible = "OPENUNCENSORED_API_KEY"
+vllm = "VENICE_API_KEY"

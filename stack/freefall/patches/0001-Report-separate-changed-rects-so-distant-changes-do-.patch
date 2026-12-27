@@ -1,0 +1,283 @@
+From 40ad8596f7f1bc9131538899ce3dab9d85a296e6 Mon Sep 17 00:00:00 2001
+From: Alex Bouchard <alex@midnightdev.dev>
+Date: Sun, 20 Dec 2026 14:34:24 -0600
+Subject: [PATCH 1/3] Report separate changed rects so distant changes do not
+ stale the space between
+
+FrameGate now records changedRects per cell cluster and FrameHistory uses them:
+a change in one corner no longer makes an intact region elsewhere look stale,
+and slow fades accumulate only against the cells that changed. Adds tests for
+both drift cases and keeps the bounding-box fallback for callers that send no
+rects.
+---
+ app/Sources/FreefallClient/Capture.swift      | 12 ++--
+ .../FreefallClient/ClientSession.swift        |  2 +-
+ app/Sources/FreefallClient/FrameGate.swift    | 64 ++++++++++++++++---
+ app/Sources/FreefallCore/Safety.swift         | 13 +++-
+ .../FrameGateDriftTests.swift                 | 28 ++++++++
+ app/Tests/FreefallCoreTests/SafetyTests.swift | 21 ++++++
+ 6 files changed, 121 insertions(+), 19 deletions(-)
+
+diff --git a/app/Sources/FreefallClient/Capture.swift b/app/Sources/FreefallClient/Capture.swift
+index 0de3265..769fdd5 100644
+--- a/app/Sources/FreefallClient/Capture.swift
++++ b/app/Sources/FreefallClient/Capture.swift
+@@ -18,6 +18,8 @@ public struct CapturedFrame: Sendable {
+     /// `Mapping` works unchanged.
+     public var display: DisplayGeometry
+     public var changedRect: [Int]?
++    /// The separate areas inside `changedRect` that changed; stays on the client.
++    public var changedRects: [[Int]]? = nil
+     public var cropped = false
+     /// Target-app capture: how many of the app's windows the frame shows.
+     public var windows: Int?
+@@ -363,7 +365,7 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
+         let changed = gate.feed(grid, width: w, height: h)
+         if changed != nil || clock.now() - lastSent >= options.heartbeat {
+             // An empty rect marks a heartbeat: same picture, nothing to re-check.
+-            emit(pb, width: w, height: h, changed: changed ?? [], area: area)
++            emit(pb, width: w, height: h, changed: changed ?? [], rects: gate.changedRects, area: area)
+         }
+     }
+ 
+@@ -372,7 +374,7 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
+         emit(pb, width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb), changed: [], area: area)
+     }
+ 
+-    func emit(_ pb: CVPixelBuffer, width: Int, height: Int, changed: [Int]?, area: DisplayGeometry) {
++    func emit(_ pb: CVPixelBuffer, width: Int, height: Int, changed: [Int]?, rects: [[Int]]? = nil, area: DisplayGeometry) {
+         guard !stopped else { return }
+         let jpeg: Data?
+         var windows: Int?
+@@ -392,7 +394,7 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
+             jpeg = Self.jpeg(pb, quality: options.jpegQuality, context: ci)
+         }
+         guard let jpeg, !stopped else { return }
+-        send(jpeg, width: width, height: height, changed: changed, area: area, windows: windows)
++        send(jpeg, width: width, height: height, changed: changed, rects: rects, area: area, windows: windows)
+     }
+ 
+     /// True while the bound process still runs under its pid. Once it exits
+@@ -439,13 +441,13 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
+         return out
+     }
+ 
+-    func send(_ jpeg: Data, width: Int, height: Int, changed: [Int]?, area: DisplayGeometry, windows: Int?) {
++    func send(_ jpeg: Data, width: Int, height: Int, changed: [Int]?, rects: [[Int]]?, area: DisplayGeometry, windows: Int?) {
+         seq &+= 1
+         let ts = clock.now()
+         lastSent = ts
+         framesSent += 1
+         onFrame(CapturedFrame(jpeg: jpeg, seq: seq, ts: ts, width: width, height: height, display: area, changedRect: changed,
+-                              cropped: area != fullDisplay, windows: windows))
++                              changedRects: rects, cropped: area != fullDisplay, windows: windows))
+     }
+ 
+     static func jpeg(_ pb: CVPixelBuffer, quality: Double, context: CIContext) -> Data? {
+diff --git a/app/Sources/FreefallClient/ClientSession.swift b/app/Sources/FreefallClient/ClientSession.swift
+index 2f01894..1754d32 100644
+--- a/app/Sources/FreefallClient/ClientSession.swift
++++ b/app/Sources/FreefallClient/ClientSession.swift
+@@ -520,7 +520,7 @@ public final class ClientSession {
+         lastCaptureFailure = nil
+         connection.send(media: MediaFrame(kind: .jpeg, ts: f.ts, seq: f.seq, payload: f.jpeg))
+         send(EventType.mediaFrameMeta, f.meta)
+-        history.record(seq: f.seq, ts: f.ts, changedRect: f.changedRect)
++        history.record(seq: f.seq, ts: f.ts, changedRect: f.changedRect, changedRects: f.changedRects)
+         frames[f.seq] = f.mapping
+         if frames.count > 64, let oldest = frames.keys.min() { frames[oldest] = nil }
+         latest = f.mapping
+diff --git a/app/Sources/FreefallClient/FrameGate.swift b/app/Sources/FreefallClient/FrameGate.swift
+index 9b53f76..99db638 100644
+--- a/app/Sources/FreefallClient/FrameGate.swift
++++ b/app/Sources/FreefallClient/FrameGate.swift
+@@ -14,6 +14,13 @@ public struct FrameGate {
+     public static let cols = 256, rows = 160
+     public var threshold: Int
+     public private(set) var last: [UInt8]?
++    /// Where the last `feed` saw changes, as separate `[x, y, w, h]` rects in
++    /// frame pixels. The rect `feed` returns is the box around all of them,
++    /// which also covers everything in between. Empty when nothing changed;
++    /// nil when unknown (first frame, or too scattered to list), so callers
++    /// fall back to the returned rect.
++    public private(set) var changedRects: [[Int]]?
++    static let maxRects = 512
+ 
+     public init(threshold: Int = 6) { self.threshold = threshold }
+ 
+@@ -38,21 +45,58 @@ public struct FrameGate {
+     public mutating func feed(_ grid: [UInt8], width: Int, height: Int) -> [Int]? {
+         guard let prev = last, prev.count == grid.count else {
+             last = grid
++            changedRects = nil
+             return [0, 0, width, height]
+         }
++        var baseline = prev
+         var minC = Int.max, minR = Int.max, maxC = -1, maxR = -1
+-        for i in 0..<grid.count where abs(Int(grid[i]) - Int(prev[i])) > threshold {
+-            let r = i / Self.cols, c = i % Self.cols
+-            minC = min(minC, c); maxC = max(maxC, c); minR = min(minR, r); maxR = max(maxR, r)
++        // Runs of changed cells, row by row; a run directly below one with the
++        // same columns extends it. In cells: (first col, last col, first row, last row).
++        var runs: [(c0: Int, c1: Int, r0: Int, r1: Int)] = []
++        var open: [Int: Int] = [:]  // c0 -> index in `runs` of a run ending on the previous row
++        for r in 0..<Self.rows {
++            var next: [Int: Int] = [:]
++            var c = 0
++            while c < Self.cols {
++                guard abs(Int(grid[r * Self.cols + c]) - Int(prev[r * Self.cols + c])) > threshold else {
++                    c += 1
++                    continue
++                }
++                let c0 = c
++                while c < Self.cols, abs(Int(grid[r * Self.cols + c]) - Int(prev[r * Self.cols + c])) > threshold {
++                    // Only cells reported as changed move their baseline, so a
++                    // slow fade keeps accumulating while other areas change.
++                    baseline[r * Self.cols + c] = grid[r * Self.cols + c]
++                    c += 1
++                }
++                let c1 = c - 1
++                minC = min(minC, c0); maxC = max(maxC, c1); minR = min(minR, r); maxR = max(maxR, r)
++                if let i = open[c0], runs[i].c1 == c1 {
++                    runs[i].r1 = r
++                    next[c0] = i
++                } else {
++                    runs.append((c0, c1, r, r))
++                    next[c0] = runs.count - 1
++                }
++            }
++            open = next
++        }
++        guard maxC >= 0 else {
++            changedRects = []
++            return nil
+         }
+-        guard maxC >= 0 else { return nil }
+-        // Keep the baseline until a change is reported so successive small
+-        // updates can accumulate instead of disappearing into heartbeats.
+-        last = grid
++        last = baseline
+         let cw = Double(width) / Double(Self.cols), rh = Double(height) / Double(Self.rows)
+-        let x = Int(Double(minC) * cw), y = Int(Double(minR) * rh)
+-        return [x, y, Int(Double(maxC + 1) * cw) - x, Int(Double(maxR + 1) * rh) - y]
++        func rect(_ c0: Int, _ c1: Int, _ r0: Int, _ r1: Int) -> [Int] {
++            let x = Int(Double(c0) * cw), y = Int(Double(r0) * rh)
++            return [x, y, Int(Double(c1 + 1) * cw) - x, Int(Double(r1 + 1) * rh) - y]
++        }
++        changedRects = runs.count > Self.maxRects ? nil : runs.map { rect($0.c0, $0.c1, $0.r0, $0.r1) }
++        return rect(minC, maxC, minR, maxR)
+     }
+ 
+-    public mutating func reset() { last = nil }
++    public mutating func reset() {
++        last = nil
++        changedRects = nil
++    }
+ }
+diff --git a/app/Sources/FreefallCore/Safety.swift b/app/Sources/FreefallCore/Safety.swift
+index 10ea52b..eed9e9f 100644
+--- a/app/Sources/FreefallCore/Safety.swift
++++ b/app/Sources/FreefallCore/Safety.swift
+@@ -195,6 +195,9 @@ public struct FrameHistory: Sendable {
+         public var seq: UInt32
+         public var ts: Double
+         public var changedRect: [Int]?
++        /// The separate areas that changed, when the capturer knows them.
++        /// `changedRect` is only the box around them.
++        public var changedRects: [[Int]]?
+     }
+ 
+     public var staleMs: Double
+@@ -206,8 +209,8 @@ public struct FrameHistory: Sendable {
+         self.capacity = capacity
+     }
+ 
+-    public mutating func record(seq: UInt32, ts: Double, changedRect: [Int]?) {
+-        entries.append(Entry(seq: seq, ts: ts, changedRect: changedRect))
++    public mutating func record(seq: UInt32, ts: Double, changedRect: [Int]?, changedRects: [[Int]]? = nil) {
++        entries.append(Entry(seq: seq, ts: ts, changedRect: changedRect, changedRects: changedRects))
+         if entries.count > capacity { entries.removeFirst(entries.count - capacity) }
+     }
+ 
+@@ -226,7 +229,11 @@ public struct FrameHistory: Sendable {
+             guard let r = e.changedRect else { return true }  // unknown region: assume it changed
+             if r.isEmpty { continue }  // heartbeat: nothing changed since the previous frame
+             guard r.count == 4 else { return true }
+-            let hit = p.x + radius >= r[0] && p.x - radius <= r[0] + r[2] && p.y + radius >= r[1] && p.y - radius <= r[1] + r[3]
++            // Two changes in opposite corners span the whole screen, so test
++            // each changed area on its own when they are known.
++            let hit = (e.changedRects ?? [r]).contains { c in
++                p.x + radius >= c[0] && p.x - radius <= c[0] + c[2] && p.y + radius >= c[1] && p.y - radius <= c[1] + c[3]
++            }
+             if hit { return true }
+         }
+         return false
+diff --git a/app/Tests/FreefallClientTests/FrameGateDriftTests.swift b/app/Tests/FreefallClientTests/FrameGateDriftTests.swift
+index 0b0b064..461369c 100644
+--- a/app/Tests/FreefallClientTests/FrameGateDriftTests.swift
++++ b/app/Tests/FreefallClientTests/FrameGateDriftTests.swift
+@@ -14,4 +14,32 @@ struct FrameGateDriftTests {
+         #expect(gate.feed(grid, width: 1280, height: 800) == [45, 50, 5, 5])
+         #expect(gate.feed(grid, width: 1280, height: 800) == nil)
+     }
++
++    @Test func reportsSeparateChangesSeparately() {
++        var gate = FrameGate(threshold: 6)
++        var grid = [UInt8](repeating: 80, count: FrameGate.cols * FrameGate.rows)
++        _ = gate.feed(grid, width: 1280, height: 800)
++        #expect(gate.changedRects == nil)  // first frame: everything may have changed
++        grid[2 * FrameGate.cols + 3] = 200
++        grid[150 * FrameGate.cols + 240] = 200
++        grid[150 * FrameGate.cols + 241] = 200
++        #expect(gate.feed(grid, width: 1280, height: 800) == [15, 10, 1195, 745])
++        #expect(gate.changedRects == [[15, 10, 5, 5], [1200, 750, 10, 5]])
++        #expect(gate.feed(grid, width: 1280, height: 800) == nil)
++        #expect(gate.changedRects == [])
++    }
++
++    @Test func aChangeElsewhereDoesNotHideASlowFade() {
++        var gate = FrameGate(threshold: 6)
++        var grid = [UInt8](repeating: 80, count: FrameGate.cols * FrameGate.rows)
++        _ = gate.feed(grid, width: 1280, height: 800)
++        let fading = 80 * FrameGate.cols + 128
++        grid[fading] = 84
++        grid[0] = 200
++        _ = gate.feed(grid, width: 1280, height: 800)
++        #expect(gate.changedRects == [[0, 0, 5, 5]])
++        grid[fading] = 88
++        _ = gate.feed(grid, width: 1280, height: 800)
++        #expect(gate.changedRects == [[640, 400, 5, 5]])
++    }
+ }
+diff --git a/app/Tests/FreefallCoreTests/SafetyTests.swift b/app/Tests/FreefallCoreTests/SafetyTests.swift
+index 4241bb6..cf72746 100644
+--- a/app/Tests/FreefallCoreTests/SafetyTests.swift
++++ b/app/Tests/FreefallCoreTests/SafetyTests.swift
+@@ -135,6 +135,27 @@ import Testing
+         #expect(!h.isStale(seq: nil, now: 9.0))
+     }
+ 
++    @Test func farApartChangesDoNotMakeTheSpaceBetweenThemStale() {
++        var h = FrameHistory(staleMs: 1500)
++        h.record(seq: 1, ts: 0.0, changedRect: nil)
++        h.record(seq: 2, ts: 1.0, changedRect: [0, 0, 1280, 800], changedRects: [[0, 0, 40, 40], [1240, 760, 40, 40]])
++        #expect(!h.isStale(seq: 1, now: 2.0, point: (640, 400)))
++        #expect(h.isStale(seq: 1, now: 2.0, point: (60, 60)))
++        #expect(h.isStale(seq: 1, now: 2.0, point: (1220, 740)))
++        // no target point: any change counts, as before
++        #expect(h.isStale(seq: 1, now: 2.0))
++        // a later frame that changed beside the target still blocks
++        h.record(seq: 3, ts: 1.5, changedRect: [660, 420, 10, 10], changedRects: [[660, 420, 10, 10]])
++        #expect(h.isStale(seq: 1, now: 2.0, point: (640, 400)))
++    }
++
++    @Test func withoutSeparateRectsTheBoundingBoxStillDecides() {
++        var h = FrameHistory(staleMs: 1500)
++        h.record(seq: 1, ts: 0.0, changedRect: nil)
++        h.record(seq: 2, ts: 1.0, changedRect: [0, 0, 1280, 800])
++        #expect(h.isStale(seq: 1, now: 2.0, point: (640, 400)))
++    }
++
+     @Test func heartbeatsNeverMakeACommandStale() {
+         var h = FrameHistory(staleMs: 1500)
+         h.record(seq: 1, ts: 0.0, changedRect: [0, 0, 872, 576])

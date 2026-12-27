@@ -1,0 +1,33 @@
+name: lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Shell scripts (shellcheck)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+          shellcheck install.sh stack/freefall/*.sh stack/cursor/*.sh demo/*.sh
+          # stack/chrome scripts are zsh (JXA bridge); shellcheck does not parse zsh.
+
+      - name: Python compile
+        run: python3 -m py_compile demo/run_captcha.py stack/cursor/blue_click.py stack/freefall/freefall-brain
+
+      - name: JSON parse
+        run: python3 -m json.tool stack/hermes/mcp.json >/dev/null
+
+      - name: Plist parse
+        run: |
+          python3 - <<'EOF'
+          import plistlib, sys
+          with open('stack/freefall/com.midnightdev.freefall-brain.plist', 'rb') as fh:
+              plistlib.load(fh)
+          print('plist ok')
+          EOF
