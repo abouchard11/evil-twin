@@ -1,0 +1,672 @@
+#!/usr/bin/env python3
+"""Solve a real reCAPTCHA v2 with the blue agent cursor and assert success.
+
+What it does, start to finish:
+  1. Finds the Chrome window showing the captcha page (or takes --pid/--window-id).
+  2. Starts a cua-driver session with the blue `cua.default` agent cursor
+     (reduced motion off), then clicks ONLY in the background — the real
+     pointer never moves.
+  3. Ticks "I'm not a robot" (AX press, falling back to a pixel click).
+  4. If an image grid opens: reads the instruction (AX/OCR), asks a vision
+     model which tiles match, clicks those tiles, clicks VERIFY.
+  5. Clicks Submit / Create account and asserts the page says
+     "Verification Success... Hooray!" (reCAPTCHA v2 demo page and demo/page).
+
+Examples:
+  python3 demo/run_captcha.py --open https://www.google.com/recaptcha/api2/demo
+  python3 demo/run_captcha.py --pid 123 --window-id 456 --submit-label Submit
+  python3 demo/run_captcha.py --dry-run          # read state only, click nothing
+
+Environment for the tile classifier (any OpenAI-compatible vision model):
+  EVIL_TWIN_VISION_BASE_URL   default https://api.openai.com/v1
+  EVIL_TWIN_VISION_API_KEY    required for grid challenges
+  EVIL_TWIN_VISION_MODEL      default gpt-4.1-mini
+Or pass --cells 1,4,7 by hand (--classifier manual).
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CHROME_BRIDGE = ROOT / "stack" / "chrome"
+OCR_SWIFT = Path(__file__).resolve().parent / "ocr.swift"
+DEFAULT_SESSION = "evil-twin-captcha"
+CURSOR_THEME = "cua.default"
+
+INSTRUCTION_RE = re.compile(r"select (all|each)[^\n]{0,80}", re.I)
+SUCCESS_RE = re.compile(r"verification success|hooray", re.I)
+
+
+# --------------------------------------------------------------------------- cua-driver
+class CuaError(RuntimeError):
+    pass
+
+
+def cua(tool: str, args: dict, timeout: int = 90):
+    proc = subprocess.run(
+        ["cua-driver", "call", tool, json.dumps(args)],
+        capture_output=True, text=True, timeout=timeout,
+    )
+    out = proc.stdout.strip()
+    if proc.returncode != 0:
+        raise CuaError(out or proc.stderr.strip() or f"{tool} failed (exit {proc.returncode})")
+    try:
+        return json.loads(out)
+    except json.JSONDecodeError:
+        return {"text": out}
+
+
+def log(msg: str) -> None:
+    print(f"[run_captcha {time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+def pointer_pos() -> tuple[float, float] | None:
+    """The real pointer's screen position, via AppKit NSEvent.mouseLocation."""
+    js = 'ObjC.import("AppKit"); const p = $.NSEvent.mouseLocation; JSON.stringify({x:p.x,y:p.y})'
+    try:
+        proc = subprocess.run(["osascript", "-l", "JavaScript", "-e", js],
+                              capture_output=True, text=True, timeout=15)
+        data = json.loads(proc.stdout.strip())
+        return float(data["x"]), float(data["y"])
+    except (subprocess.TimeoutExpired, OSError, ValueError, KeyError):
+        return None
+
+
+# --------------------------------------------------------------------------- window
+class Window:
+    def __init__(self, pid: int, window_id: int, session: str, bounds: dict):
+        self.pid = pid
+        self.window_id = window_id
+        self.session = session
+        self.bounds = bounds
+        self.tmp = Path(tempfile.mkdtemp(prefix="evil-twin-captcha-"))
+        self.shot = self.tmp / "window.png"
+        self.shot_n = 0
+        self.snapshot = None
+
+    def start(self, reduced_motion: str = "off"):
+        return cua("start_session", {
+            "session": self.session,
+            "cursor_theme": {"theme_id": CURSOR_THEME, "reduced_motion": reduced_motion},
+        })
+
+    def end(self):
+        try:
+            cua("end_session", {"session": self.session})
+        except CuaError:
+            pass
+
+    def read(self, keep_screenshot: bool = True) -> dict:
+        self.shot_n += 1
+        path = self.tmp / f"shot-{self.shot_n}.png"
+        params = {
+            "pid": self.pid, "window_id": self.window_id, "session": self.session,
+            "include_screenshot": True, "screenshot_out_file": str(path),
+            "max_elements": 4000,
+            # The session ceiling caps the PNG (~1568 px long edge), so Retina
+            # windows come back downscaled; PixelMap derives the true px/point
+            # scale from screenshot_width / window width.
+            "max_dimension": 3000,
+        }
+        snap = cua("get_window_state", params)
+        snap["_png"] = str(path) if Path(path).exists() else None
+        self.snapshot = snap
+        if not keep_screenshot:
+            pass
+        return snap
+
+    def click_xy(self, x: float, y: float, delivery_mode: str = "background"):
+        return cua("click", {
+            "pid": self.pid, "window_id": self.window_id, "session": self.session,
+            "x": int(round(x)), "y": int(round(y)), "delivery_mode": delivery_mode,
+        })
+
+    def click_element(self, element: dict, delivery_mode: str = "background"):
+        snap = self.snapshot or self.read()
+        return cua("click", {
+            "pid": self.pid, "window_id": self.window_id, "session": self.session,
+            "element_index": element["element_index"], "snapshot_id": snap["snapshot_id"],
+            "delivery_mode": delivery_mode,
+        })
+
+
+def find_window(title_re: str, pid: int | None = None, window_id: int | None = None) -> Window:
+    if pid and window_id:
+        data = cua("list_windows", {"include_hidden": True})
+        bounds = {}
+        for w in data.get("windows", []):
+            if w.get("pid") == pid and w.get("window_id") == window_id:
+                bounds = w.get("bounds") or {}
+                break
+        return Window(pid, window_id, DEFAULT_SESSION, bounds)
+    data = cua("list_windows", {"on_screen_only": True})
+    rx = re.compile(title_re, re.I)
+    candidates = [
+        w for w in data.get("windows", [])
+        if "chrome" in (w.get("app_name") or "").lower()
+        and rx.search(w.get("title") or "")
+        and (pid is None or w.get("pid") == pid)
+    ]
+    if not candidates:
+        raise SystemExit(f"no on-screen Chrome window matching {title_re!r} — pass --pid/--window-id or --open URL")
+    candidates.sort(key=lambda w: w.get("z_index") or 0, reverse=True)
+    w = candidates[0]
+    log(f"window: pid={w['pid']} id={w['window_id']} title={w.get('title')!r}")
+    return Window(w["pid"], w["window_id"], DEFAULT_SESSION, w.get("bounds") or {})
+
+
+# --------------------------------------------------------------------------- OCR
+_ocr_bin: Path | None = None
+
+
+def ocr_bin() -> Path:
+    global _ocr_bin
+    if _ocr_bin and _ocr_bin.exists():
+        return _ocr_bin
+    out = Path(tempfile.gettempdir()) / "evil-twin-ocr"
+    if not out.exists():
+        log("compiling ocr.swift (macOS Vision)…")
+        subprocess.run(["swiftc", "-O", str(OCR_SWIFT), "-o", str(out)], check=True)
+    _ocr_bin = out
+    return out
+
+
+def ocr(png: str) -> list[dict]:
+    """Returns OCR boxes [{x,y,w,h,text}] in screenshot pixels."""
+    proc = subprocess.run([str(ocr_bin()), png], capture_output=True, text=True)
+    boxes = []
+    for line in proc.stdout.splitlines():
+        parts = line.split("\t", 4)
+        if len(parts) == 5 and parts[0].lstrip("-").isdigit():
+            x, y, w, h = (int(v) for v in parts[:4])
+            boxes.append({"x": x, "y": y, "w": w, "h": h, "cx": x + w / 2, "cy": y + h / 2,
+                          "text": parts[4].strip()})
+    return boxes
+
+
+def ocr_text(png: str) -> str:
+    return "\n".join(b["text"] for b in ocr(png))
+
+
+# --------------------------------------------------------------------------- AX helpers
+def ax_text(snap: dict) -> str:
+    return (snap.get("tree_markdown") or "") + "\n" + "\n".join(
+        f"{e.get('role', '')} {e.get('label', '')} {e.get('value', '')}"
+        for e in (snap.get("elements") or [])
+    )
+
+
+def find_ax(snap: dict, pattern: str) -> dict | None:
+    rx = re.compile(pattern, re.I)
+    for e in snap.get("elements") or []:
+        text = " ".join(str(e.get(k) or "") for k in ("label", "value", "title"))
+        if rx.search(text):
+            return e
+    # Fall back to markdown rows: `[element_index 42] AXButton "Submit"`
+    for line in (snap.get("tree_markdown") or "").splitlines():
+        if rx.search(line) and "[element_index" in line:
+            idx = int(line.split("[element_index", 1)[1].split("]", 1)[0])
+            return {"element_index": idx, "label": line.strip(), "role": "unknown"}
+    return None
+
+
+# --------------------------------------------------------------------------- Chrome bridge + geometry
+def chrome_eval(js: str, url_hint: str = "", timeout: int = 20) -> str | None:
+    """Run JS in the matching Chrome tab through stack/chrome/run.sh. None if unavailable."""
+    tabs = CHROME_BRIDGE / "tabs.sh"
+    run = CHROME_BRIDGE / "run.sh"
+    if not (tabs.exists() and run.exists()):
+        return None
+    try:
+        listing = subprocess.run(["zsh", str(tabs)], capture_output=True, text=True, timeout=timeout).stdout
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+    rows = [ln.split(" ", 2) for ln in listing.splitlines() if ln.count(" ") >= 2]
+    rows = [r for r in rows if len(r) == 3 and len(r[0]) >= 1]
+    if url_hint:
+        hint = url_hint.lower()
+        rows = [r for r in rows if hint in r[2].lower()] or rows
+    if not rows:
+        return None
+    wid, tid = rows[0][0], rows[0][1]
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as fh:
+        fh.write(js)
+        js_path = fh.name
+    try:
+        proc = subprocess.run(["zsh", str(run), wid, tid, js_path],
+                              capture_output=True, text=True, timeout=timeout)
+        return proc.stdout.strip() if proc.returncode == 0 else None
+    except subprocess.TimeoutExpired:
+        return None
+    finally:
+        try:
+            os.unlink(js_path)
+        except OSError:
+            pass
+
+
+DOM_GEOMETRY_JS = r"""
+JSON.stringify((() => {
+  const rect = el => { const r = el.getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height}; };
+  const sx = window.screenX + (window.outerWidth - window.innerWidth);
+  const sy = window.screenY + (window.outerHeight - window.innerHeight);
+  const tiles = [...document.querySelectorAll('.rc-imageselect-tile')].map(rect);
+  const instrEl = document.querySelector('.rc-imageselect-desc-no-canonical, .rc-imageselect-desc, .rc-imageselect-instructions');
+  const verifyEl = document.querySelector('#recaptcha-verify-button');
+  const anchorEl = document.querySelector('.rc-anchor');
+  const body = document.body ? document.body.innerText : '';
+  return {
+    viewport: {sx, sy},
+    tiles, verify: verifyEl ? rect(verifyEl) : null,
+    instruction: instrEl ? rect(instrEl) : null,
+    instructionText: instrEl ? instrEl.innerText : '',
+    anchor: anchorEl ? rect(anchorEl) : null,
+    bodyText: body.slice(0, 4000),
+    title: document.title,
+  };
+})())
+"""
+
+
+def dom_geometry(url_hint: str = "") -> dict | None:
+    raw = chrome_eval(DOM_GEOMETRY_JS, url_hint=url_hint)
+    if not raw:
+        return None
+    try:
+        # osascript prints the JSON string; it may already be an object string.
+        data = json.loads(raw)
+        if isinstance(data, str):
+            data = json.loads(data)
+        return data
+    except json.JSONDecodeError:
+        return None
+
+
+class PixelMap:
+    """Convert DOM screen points to pixels of the get_window_state screenshot.
+
+    The window PNG includes a variable shadow margin, so the map is calibrated
+    against a text box that appears both in the DOM and in OCR (the challenge
+    instruction). Without that anchor we fall back to assuming a centred shadow.
+    """
+
+    def __init__(self, win: Window, snap: dict):
+        self.win = win
+        self.width = int(snap.get("screenshot_width") or 0)
+        self.height = int(snap.get("screenshot_height") or 0)
+        b = snap.get("window_bounds") or win.bounds or {}
+        self.ox = float(b.get("x", 0))
+        self.oy = float(b.get("y", 0))
+        self.bw = float(b.get("w", b.get("width", 0)))
+        self.bh = float(b.get("h", b.get("height", 0)))
+        scale = float(snap.get("screenshot_scale") or 1.0)
+        # If the capture was downscaled, the PNG's own size wins over the
+        # reported capture scale (clicks are in PNG pixels).
+        if self.width and self.bw and abs(self.width - self.bw * scale) > 2:
+            scale = self.width / self.bw
+        self.scale = scale
+        self.pad_x = max(0.0, (self.width - self.bw * self.scale) / 2)
+        self.pad_y = max(0.0, (self.height - self.bh * self.scale) / 2)
+
+    def calibrate_on(self, screen_xy: tuple[float, float], ocr_xy: tuple[float, float]):
+        """Set the offset so screen point `screen_xy` maps to OCR pixel `ocr_xy`."""
+        self.pad_x = ocr_xy[0] - (screen_xy[0] - self.ox) * self.scale
+        self.pad_y = ocr_xy[1] - (screen_xy[1] - self.oy) * self.scale
+
+    def to_px(self, screen_x: float, screen_y: float) -> tuple[float, float]:
+        return ((screen_x - self.ox) * self.scale + self.pad_x,
+                (screen_y - self.oy) * self.scale + self.pad_y)
+
+    def __repr__(self):
+        return (f"PixelMap(scale={self.scale}, shot={self.width}x{self.height}, "
+                f"bounds=({self.ox},{self.oy},{self.bw},{self.bh}), pad=({self.pad_x:.1f},{self.pad_y:.1f}))")
+
+
+def norm_words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def calibrate_map(win: Window, snap: dict, dom: dict) -> PixelMap:
+    pm = PixelMap(win, snap)
+    instr = dom.get("instruction")
+    png = snap.get("_png")
+    if instr and png and Path(png).exists():
+        dom_words = norm_words(dom.get("instructionText") or "")
+        if dom_words:
+            boxes = ocr(png)
+            best, best_hits = None, 0
+            for b in boxes:
+                hits = len(set(dom_words[:6]) & set(norm_words(b["text"])))
+                if hits > best_hits:
+                    best, best_hits = b, hits
+            if best and best_hits >= 2:
+                sx0 = dom["viewport"]["sx"] + instr["x"]
+                sy0 = dom["viewport"]["sy"] + instr["y"]
+                pm.calibrate_on((sx0, sy0), (best["x"], best["y"]))
+                log(f"calibrated pixel map on instruction text {best['text'][:40]!r}: {pm}")
+                return pm
+    log(f"pixel map (uncalibrated fallback): {pm}")
+    return pm
+
+
+# --------------------------------------------------------------------------- tile classifier
+def classify_tiles_openai(png: str, instruction: str, n: int) -> list[int]:
+    api_key = os.environ.get("EVIL_TWIN_VISION_API_KEY") or os.environ.get("OPENAI_API_KEY")
+    if not api_key:
+        raise SystemExit("grid challenge needs EVIL_TWIN_VISION_API_KEY (or pass --cells 1,2,3 --classifier manual)")
+    base = (os.environ.get("EVIL_TWIN_VISION_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
+    model = os.environ.get("EVIL_TWIN_VISION_MODEL") or "gpt-4.1-mini"
+    data = base64.b64encode(Path(png).read_bytes()).decode()
+    prompt = (
+        f"This is a reCAPTCHA v2 image challenge with a {int(math.sqrt(n))}x{int(math.sqrt(n))} grid of tiles. "
+        f'Instruction: "{instruction}". Number the tiles 1..{n} in reading order (left to right, top to bottom). '
+        "Reply with ONLY JSON: {\"cells\": [..]} listing the numbers of every tile that matches the instruction. "
+        "If none match, use []."
+    )
+    body = {
+        "model": model,
+        "messages": [{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": prompt},
+                {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{data}"}},
+            ],
+        }],
+        "temperature": 0,
+        "max_tokens": 60,
+    }
+    req = urllib.request.Request(
+        f"{base}/chat/completions", data=json.dumps(body).encode(),
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=90) as resp:
+        payload = json.loads(resp.read())
+    text = payload["choices"][0]["message"]["content"]
+    m = re.search(r"\{.*\}", text, re.S)
+    if not m:
+        raise SystemExit(f"vision model returned no JSON: {text[:200]!r}")
+    cells = json.loads(m.group(0)).get("cells", [])
+    return [int(c) for c in cells if 1 <= int(c) <= n]
+
+
+# --------------------------------------------------------------------------- captcha state machine
+def read_state(snap: dict, png: str) -> str:
+    text = ax_text(snap)
+    if SUCCESS_RE.search(text):
+        return "success"
+    if INSTRUCTION_RE.search(text) or re.search(r"\bverify\b", text):
+        # A challenge panel is open when AX/OCR sees the VERIFY button or the instruction.
+        if re.search(r"\bVERIFY\b", text) or (png and any(
+                re.search(r"select (all|each)", b["text"], re.I) for b in ocr(png))):
+            if not re.search(r"I'm not a robot|I’m not a robot", text) or re.search(
+                    r"select (all|each)", text, re.I):
+                return "grid"
+    if re.search(r"I[’']m not a robot", text, re.I):
+        return "checkbox"
+    if png and Path(png).exists():
+        otext = ocr_text(png)
+        if SUCCESS_RE.search(otext):
+            return "success"
+        if re.search(r"select (all|each)|\bVERIFY\b", otext, re.I):
+            return "grid"
+        if re.search(r"I[’']m not a robot", otext, re.I):
+            return "checkbox"
+    return "unknown"
+
+
+def click_checkbox(win: Window, snap: dict, png: str) -> bool:
+    el = find_ax(snap, r"I[’']m not a robot")
+    if el and el.get("element_index") is not None:
+        log(f"clicking checkbox via AX element {el.get('element_index')}")
+        win.click_element(el)
+        return True
+    # Pixel fallback: click the square just left of the OCR text.
+    boxes = [b for b in ocr(png) if re.search(r"not a robot", b["text"], re.I)]
+    if boxes:
+        b = boxes[0]
+        x, y = b["x"] - b["h"] * 0.9, b["cy"]
+        log(f"clicking checkbox by pixel near {x:.0f},{y:.0f}")
+        win.click_xy(x, y)
+        return True
+    log("checkbox not found in AX or OCR")
+    return False
+
+
+def solve_grid(win: Window, snap: dict, png: str, args) -> bool:
+    dom = dom_geometry(args.url_hint) if args.use_chrome_js else None
+    if not dom or not dom.get("tiles"):
+        log("no DOM geometry (Chrome JS bridge unavailable?) — cannot locate tiles reliably")
+        return False
+    tiles = sorted(dom["tiles"], key=lambda r: (round(r["y"] / 20), r["x"]))
+    n = len(tiles)
+    instruction = dom.get("instructionText") or ""
+    if not instruction:
+        m = INSTRUCTION_RE.search(ocr_text(png))
+        instruction = m.group(0) if m else ""
+    log(f"grid: {n} tiles, instruction={instruction!r}")
+
+    if args.cells:
+        cells = [int(c) for c in args.cells.split(",") if c.strip()]
+    else:
+        cells = classify_tiles_openai(png, instruction, n)
+    log(f"tiles to click: {cells}")
+    if not cells:
+        log("classifier returned no matching tiles; refreshing challenge instead of guessing")
+        return False
+
+    pm = calibrate_map(win, snap, dom)
+    for cell in cells:
+        if not 1 <= cell <= n:
+            continue
+        r = tiles[cell - 1]
+        gx = dom["viewport"]["sx"] + r["x"] + r["w"] / 2
+        gy = dom["viewport"]["sy"] + r["y"] + r["h"] / 2
+        px, py = pm.to_px(gx, gy)
+        log(f"click tile {cell} at png ({px:.0f},{py:.0f})")
+        win.click_xy(px, py)
+        time.sleep(args.click_pause)
+
+    # VERIFY
+    if dom.get("verify"):
+        r = dom["verify"]
+        px, py = pm.to_px(dom["viewport"]["sx"] + r["x"] + r["w"] / 2,
+                          dom["viewport"]["sy"] + r["y"] + r["h"] / 2)
+        log(f"click VERIFY at png ({px:.0f},{py:.0f})")
+        win.click_xy(px, py)
+    else:
+        el = find_ax(snap, r"^VERIFY$|VERIFY")
+        if el:
+            log("click VERIFY via AX")
+            win.click_element(el)
+    time.sleep(args.step_pause)
+    return True
+
+
+def click_submit(win: Window, args) -> bool:
+    snap = win.read()
+    png = snap.get("_png")
+    el = find_ax(snap, args.submit_label)
+    if el and el.get("element_index") is not None:
+        log(f"clicking submit {el.get('label')!r}")
+        win.click_element(el)
+        return True
+    boxes = [b for b in ocr(png) if re.search(args.submit_label, b["text"], re.I)]
+    if boxes:
+        b = boxes[-1]
+        log(f"clicking submit by OCR at ({b['cx']:.0f},{b['cy']:.0f})")
+        win.click_xy(b["cx"], b["cy"])
+        return True
+    log(f"submit control matching {args.submit_label!r} not found")
+    return False
+
+
+def is_success(win: Window, snap: dict, png: str, args) -> bool:
+    if SUCCESS_RE.search(ax_text(snap)):
+        return True
+    if args.use_chrome_js:
+        js = "JSON.stringify({ok: /verification success|hooray/i.test(document.body.innerText)})"
+        raw = chrome_eval(js, url_hint=args.url_hint)
+        if raw and '"ok":true' in raw.lower().replace(" ", ""):
+            return True
+    if png and Path(png).exists() and SUCCESS_RE.search(ocr_text(png)):
+        return True
+    return False
+
+
+def run(args) -> int:
+    if args.open:
+        log(f"opening {args.open}")
+        subprocess.run(["open", "-a", "Google Chrome", args.open], check=False)
+        time.sleep(3)
+
+    win = find_window(args.title_regex, pid=args.pid, window_id=args.window_id)
+    pointer_before = pointer_pos()
+    try:
+        win.start(args.reduced_motion)
+        deadline = time.time() + args.timeout
+        solved_widget = False
+        last_action = ""
+
+        while time.time() < deadline:
+            snap = win.read()
+            png = snap.get("_png") or ""
+            if args.dry_run:
+                print(json.dumps({
+                    "window_title": snap.get("window_title"),
+                    "state": read_state(snap, png),
+                    "png": png,
+                    "scale": snap.get("screenshot_scale"),
+                    "png_size": [snap.get("screenshot_width"), snap.get("screenshot_height")],
+                    "bounds": snap.get("window_bounds") or win.bounds,
+                    "elements": len(snap.get("elements") or []),
+                }, indent=2))
+                return 0
+
+            state = read_state(snap, png)
+            log(f"state={state}")
+            if state == "success":
+                log("SUCCESS — page reads 'Verification Success... Hooray!'")
+                report_pointer(pointer_before, args)
+                return 0
+            if state == "checkbox":
+                click_checkbox(win, snap, png)
+                solved_widget = True
+                time.sleep(args.step_pause)
+                continue
+            if state == "grid":
+                solved_widget = True
+                ok = solve_grid(win, snap, png, args)
+                if not ok:
+                    # refresh challenge
+                    dom = dom_geometry(args.url_hint) if args.use_chrome_js else None
+                    if dom and dom.get("verify"):
+                        click_submit_refresh(win, snap, dom, args)
+                    time.sleep(args.step_pause)
+                continue
+            if state == "unknown":
+                # Maybe the widget is ticked and we only need to submit.
+                if solved_widget and last_action != "submitted":
+                    if click_submit(win, args):
+                        last_action = "submitted"
+                        time.sleep(args.submit_wait)
+                        continue
+                time.sleep(args.step_pause)
+                continue
+        log("timed out before success")
+        return 1
+    finally:
+        if not args.keep_session:
+            win.end()
+
+
+def report_pointer(before: tuple[float, float] | None, args) -> float | None:
+    """Print the real pointer movement during the whole run (should be 0 px)."""
+    if before is None:
+        log("pointer check skipped (could not read NSEvent.mouseLocation)")
+        return None
+    after = pointer_pos()
+    if after is None:
+        return None
+    dx, dy = after[0] - before[0], after[1] - before[1]
+    dist = math.hypot(dx, dy)
+    log(f"real pointer delta: {dist:.2f} px (from {before[0]:.1f},{before[1]:.1f} to {after[0]:.1f},{after[1]:.1f})")
+    if dist > 0.5 and not args.allow_pointer_move:
+        log("WARNING: the real pointer moved during the run (someone moved it, or a click was not background)")
+    return dist
+
+
+def click_submit_refresh(win: Window, snap: dict, dom: dict, args):
+    """Ask reCAPTCHA for a new challenge (refresh button bottom-right of the panel)."""
+    js = r"""
+    JSON.stringify((() => {
+      const el = document.querySelector('#recaptcha-reload-button') || document.querySelector('.rc-imageselect-refresh');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return {x: window.screenX + (window.outerWidth - window.innerWidth) + r.x + r.width/2,
+              y: window.screenY + (window.outerHeight - window.innerHeight) + r.y + r.height/2};
+    })())
+    """
+    raw = chrome_eval(js, url_hint=args.url_hint)
+    if not raw or raw == "null":
+        return
+    try:
+        pt = json.loads(raw)
+    except json.JSONDecodeError:
+        return
+    if pt:
+        pm = calibrate_map(win, snap, dom)
+        px, py = pm.to_px(pt["x"], pt["y"])
+        win.click_xy(px, py)
+
+
+def main(argv=None) -> int:
+    global DEFAULT_SESSION
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--open", metavar="URL", help="open the URL in Chrome first")
+    p.add_argument("--pid", type=int, help="Chrome pid")
+    p.add_argument("--window-id", type=int, help="WindowServer window id (from blue_click.py windows)")
+    p.add_argument("--title-regex", default=r"reCAPTCHA|Evil Twin|demo form|recaptcha",
+                   help="title pattern to find the Chrome window when --pid/--window-id are omitted")
+    p.add_argument("--url-hint", default="recaptcha|evil-twin|demo/page|127.0.0.1",
+                   help="substring to pick the right Chrome tab for the JS bridge")
+    p.add_argument("--session", default=DEFAULT_SESSION, help="cua-driver session label")
+    p.add_argument("--reduced-motion", default="off", choices=["off", "on", "auto"])
+    p.add_argument("--submit-label", default=r"Submit|Create account|Verify",
+                   help="regex for the form's submit button")
+    p.add_argument("--cells", help="manual tile numbers (1,4,7) for the grid; skips the vision model")
+    p.add_argument("--classifier", default="auto", choices=["auto", "manual"],
+                   help="auto: vision model; manual: requires --cells")
+    p.add_argument("--click-pause", type=float, default=0.7, help="seconds between tile clicks")
+    p.add_argument("--step-pause", type=float, default=1.6, help="seconds after each action")
+    p.add_argument("--submit-wait", type=float, default=2.5, help="seconds to wait after Submit")
+    p.add_argument("--timeout", type=float, default=110, help="overall timeout (captcha expires ~2 min)")
+    p.add_argument("--no-chrome-js", dest="use_chrome_js", action="store_false",
+                   help="do not use the Chrome JS bridge (AX/OCR only)")
+    p.add_argument("--keep-session", action="store_true", help="leave the cua-driver session running")
+    p.add_argument("--allow-pointer-move", action="store_true",
+                   help="do not warn when the real pointer moved during the run")
+    p.add_argument("--dry-run", action="store_true", help="read and print the state; click nothing")
+    args = p.parse_args(argv)
+    if args.session:
+        DEFAULT_SESSION = args.session
+    try:
+        return run(args)
+    except CuaError as exc:
+        log(f"cua-driver error: {exc}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
