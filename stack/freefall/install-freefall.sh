@@ -159,10 +159,11 @@ Freefall is installed at $DIR.
 
 Next:
   1. Put your model keys in ~/.config/freefall/keys.env
-     Then restart the brain so it picks them up:
+     Then restart the brain so it picks them up, and quit + reopen Freefall.app
+     (the v0.2.0 app does not reconnect to a restarted brain on its own):
        launchctl kickstart -k gui/$(id -u)/com.midnightdev.freefall-brain
   2. Grant Screen Recording / Accessibility / Input Monitoring when macOS asks
      (open $DIR/app/build/Freefall.app once)
-  3. Check:  freefall doctor
+  3. Check:  ~/.local/bin/freefall doctor
   4. Wire Hermes: stack/hermes/mcp.json + the two skills (see README Quickstart)
 DONE
