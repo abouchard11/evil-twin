@@ -539,6 +539,8 @@ def solve_grid(win: Window, snap: dict, png: str, args) -> bool:
 
     if args.cells:
         cells = [int(c) for c in args.cells.split(",") if c.strip()]
+    elif args.classifier == "manual":
+        raise SystemExit("--classifier manual needs --cells 1,2,3 (no vision provider call is made)")
     else:
         cells = classify_tiles_openai(png, instruction, n)
     log(f"tiles to click: {cells}")
