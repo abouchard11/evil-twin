@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evil Twin — demo form</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center;
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    background: #f4f6fb; color: #101828;
+  }
+  .card {
+    width: min(380px, 92vw); background: #fff; border: 1px solid #e4e7ec;
+    border-radius: 16px; padding: 28px 28px 24px;
+    box-shadow: 0 12px 32px rgba(16, 24, 40, .08);
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 13px; letter-spacing: .02em; color: #344054; text-transform: uppercase; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #2563eb; box-shadow: 0 0 0 4px rgba(37, 99, 235, .15); }
+  h1 { margin: 14px 0 4px; font-size: 24px; letter-spacing: -.02em; }
+  p.sub { margin: 0 0 18px; color: #667085; font-size: 14px; }
+  label { display: block; font-size: 13px; font-weight: 550; color: #344054; margin: 12px 0 5px; }
+  input { width: 100%; padding: 10px 12px; border: 1px solid #d0d5dd; border-radius: 10px; font: inherit; }
+  input:focus { outline: 2px solid #93c5fd; border-color: #2563eb; }
+  .captcha { margin: 18px 0 14px; }
+  button {
+    width: 100%; padding: 11px 14px; border: 0; border-radius: 10px; cursor: pointer;
+    background: #2563eb; color: #fff; font: 600 15px/1 inherit;
+  }
+  button:hover { background: #1d4ed8; }
+  button:disabled { background: #98a2b3; cursor: default; }
+  .status { min-height: 22px; margin-top: 12px; font-size: 13px; color: #b42318; }
+  .success { display: none; text-align: center; padding: 22px 0 8px; }
+  .success .check {
+    width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 50%;
+    background: #ecfdf3; color: #12b76a; display: grid; place-items: center; font-size: 30px;
+  }
+  .success h2 { margin: 0 0 6px; font-size: 22px; letter-spacing: -.02em; }
+  .success code { font-size: 12px; color: #667085; }
+  body.done .form { display: none; }
+  body.done .success { display: block; }
+</style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand"><span class="dot"></span> Evil Twin demo</div>
+
+    <section class="form">
+      <h1>Create your account</h1>
+      <p class="sub">A normal sign-up form. The challenge is real.</p>
+
+      <form id="signup" novalidate>
+        <label for="name">Full name</label>
+        <input id="name" name="name" autocomplete="name" value="Sam Rivera">
+        <label for="email">Work email</label>
+        <input id="email" name="email" type="email" autocomplete="email" value="sam@example.com">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="new-password" value="correct horse battery">
+
+        <div class="captcha">
+          <div class="g-recaptcha" data-sitekey="6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI" data-theme="light"></div>
+        </div>
+
+        <button id="submit" type="submit">Create account</button>
+        <div class="status" id="status" role="status" aria-live="polite"></div>
+      </form>
+    </section>
+
+    <section class="success" id="success" aria-live="polite">
+      <div class="check" aria-hidden="true">✓</div>
+      <h2>Verification Success... Hooray!</h2>
+      <p class="sub" id="doneLine">Signed up as <span id="doneEmail">sam@example.com</span></p>
+      <code>reCAPTCHA token accepted</code>
+    </section>
+  </main>
+
+  <!-- Google's reCAPTCHA loader is versioned on their side, so a fixed SRI hash would break it when they roll out a new build; it is loaded from Google over HTTPS on purpose. -->
+  <script src="https://www.google.com/recaptcha/api.js" async defer></script>
+  <script>
+    // The public Google test site key (always passes). Swap in your own key
+    // from https://www.google.com/recaptcha/admin if you want a real score.
+    const form = document.getElementById('signup');
+    const status = document.getElementById('status');
+    const submit = document.getElementById('submit');
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const token = window.grecaptcha && grecaptcha.getResponse();
+      if (!token) {
+        status.textContent = "Please tick the “I'm not a robot” box first.";
+        return;
+      }
+      status.textContent = '';
+      submit.disabled = true;
+      submit.textContent = 'Creating account…';
+      // Stand-in for your backend: the client token is not proof on its own.
+      setTimeout(() => {
+        document.getElementById('doneEmail').textContent = document.getElementById('email').value || 'you@example.com';
+        document.body.classList.add('done');
+      }, 450);
+    });
+  </script>
+</body>
+</html>

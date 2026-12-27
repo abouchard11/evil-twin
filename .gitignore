@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+
+# Local build output
+build/
+dist/
+
+# Recording scratch (kept out of git; final assets live in assets/)
+takes/
+*.mov
+*.mkv
+*.wav
+
+# Local env
+.env
+.env.local
