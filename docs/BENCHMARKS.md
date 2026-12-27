@@ -55,8 +55,11 @@ measure process CPU% over 60 s idle and JPEG encodes/s from the app logs.
 | v0.2.0 | pending | pending |
 | v0.2.0 + 0002 | pending | pending |
 
-Upstream PRs for this change: `abouchard11/freefall` PR #2890 (changed rects)
-and #2891 (idle CPU). Link the PR numbers/files when we publish.
+Upstream PRs for this change, on `walidboulanouar/freefall`:
+#2890 (changed rects, branch `abouchard11/freefall:pr/changed-rects`) and
+#2891 (idle CPU + screenshot reuse, branch `pr/idle-cpu`; the idle timer and
+reuse parts landed on main in `97ea463`). These are open at the time of
+writing; link the reviewed numbers from the PR threads when we publish.
 
 ## Stale-target refusal rate (Freefall patch 0001)
 

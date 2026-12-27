@@ -105,7 +105,7 @@ Run `./install.sh --help` for the flags (`--freefall-dir`, `--brain-only`, `--no
 
 Plus: the cua-driver cursor setup, the Hermes MCP entry + skills, the Chrome JXA bridge, the demo page, `run_captcha.py`, recorder/editor scripts.
 
-We stay on **v0.2.0 + patches** because Freefall 0.2.0's 756-line safety gate treats `confirmations = false` as "only quit/close ask", which is what lets the agent type a sign-in and submit a form without a human in the loop. The `always_ask` patch brings the same behaviour to v0.3.1.
+We stay on **v0.2.0 + patches** because Freefall 0.2.0's 756-line safety gate treats `confirmations = false` as "only quit/close ask", which is what lets the agent type a sign-in and submit a form without a human in the loop. The `always_ask` patch brings the same behaviour to v0.3.1. The same changes are open upstream as review-hardened PRs ([#2890](https://github.com/walidboulanouar/freefall/pull/2890) changed rects, [#2891](https://github.com/walidboulanouar/freefall/pull/2891) idle CPU + screenshot reuse, [#3011](https://github.com/walidboulanouar/freefall/pull/3011) capture recovery) — see [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md#upstream-status-of-the-patches-better-versions-exist-on-github).
 
 ---
 
