@@ -32,6 +32,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -46,7 +47,9 @@ DEFAULT_SESSION = "evil-twin-captcha"
 CURSOR_THEME = "cua.default"
 
 INSTRUCTION_RE = re.compile(r"select (all|each)[^\n]{0,80}", re.I)
-SUCCESS_RE = re.compile(r"verification success|hooray", re.I)
+# The success view of reCAPTCHA v2 / demo/page. Keep it specific: AX text also
+# contains form field values, so a bare "hooray" (e.g. hooray@example.com) is not enough.
+SUCCESS_RE = re.compile(r"verification\s+success", re.I)
 
 
 # --------------------------------------------------------------------------- cua-driver
@@ -95,6 +98,7 @@ class Window:
         self.shot = self.tmp / "window.png"
         self.shot_n = 0
         self.snapshot = None
+        self.keep_tmp = False
 
     def start(self, reduced_motion: str = "off"):
         return cua("start_session", {
@@ -107,6 +111,8 @@ class Window:
             cua("end_session", {"session": self.session})
         except CuaError:
             pass
+        if not self.keep_tmp:
+            shutil.rmtree(self.tmp, ignore_errors=True)
 
     def read(self, keep_screenshot: bool = True) -> dict:
         self.shot_n += 1
@@ -121,6 +127,9 @@ class Window:
             "max_dimension": 3000,
         }
         snap = cua("get_window_state", params)
+        if isinstance(snap, dict) and snap.get("code"):
+            raise CuaError(f"{snap.get('code')} (pid {self.pid}, window {self.window_id}): "
+                           f"{snap.get('suggestion', '')}".strip())
         snap["_png"] = str(path) if Path(path).exists() else None
         self.snapshot = snap
         if not keep_screenshot:
@@ -236,8 +245,11 @@ def chrome_eval(js: str, url_hint: str = "", timeout: int = 20) -> str | None:
     rows = [ln.split(" ", 2) for ln in listing.splitlines() if ln.count(" ") >= 2]
     rows = [r for r in rows if len(r) == 3 and len(r[0]) >= 1]
     if url_hint:
-        hint = url_hint.lower()
-        rows = [r for r in rows if hint in r[2].lower()] or rows
+        try:
+            rx = re.compile(url_hint, re.I)
+        except re.error:
+            rx = re.compile(re.escape(url_hint), re.I)
+        rows = [r for r in rows if rx.search(r[2])]
     if not rows:
         return None
     wid, tid = rows[0][0], rows[0][1]
@@ -259,20 +271,57 @@ def chrome_eval(js: str, url_hint: str = "", timeout: int = 20) -> str | None:
 
 DOM_GEOMETRY_JS = r"""
 JSON.stringify((() => {
-  const rect = el => { const r = el.getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height}; };
+  const rectOf = el => { const r = el.getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height}; };
   const sx = window.screenX + (window.outerWidth - window.innerWidth);
   const sy = window.screenY + (window.outerHeight - window.innerHeight);
-  const tiles = [...document.querySelectorAll('.rc-imageselect-tile')].map(rect);
-  const instrEl = document.querySelector('.rc-imageselect-desc-no-canonical, .rc-imageselect-desc, .rc-imageselect-instructions');
-  const verifyEl = document.querySelector('#recaptcha-verify-button');
+  // The challenge tiles live inside Google's reCAPTCHA iframe, not the page
+  // document. Walk same-origin iframes (the google.com demo page qualifies;
+  // a localhost page does not — its iframe is cross-origin).
+  const pick = doc => {
+    const tiles = [...doc.querySelectorAll('.rc-imageselect-tile')].map(rectOf);
+    if (!tiles.length) return null;
+    const instrEl = doc.querySelector('.rc-imageselect-desc-no-canonical, .rc-imageselect-desc, .rc-imageselect-instructions');
+    const verifyEl = doc.querySelector('#recaptcha-verify-button');
+    const reloadEl = doc.querySelector('#recaptcha-reload-button') || doc.querySelector('.rc-imageselect-refresh');
+    return {
+      tiles,
+      verify: verifyEl ? rectOf(verifyEl) : null,
+      reload: reloadEl ? rectOf(reloadEl) : null,
+      instruction: instrEl ? rectOf(instrEl) : null,
+      instructionText: instrEl ? instrEl.innerText : '',
+    };
+  };
+  const shift = (r, dx, dy) => r ? {x: r.x + dx, y: r.y + dy, w: r.w, h: r.h} : null;
+  function find(doc, dx, dy, depth) {
+    const own = pick(doc);
+    if (own) return {
+      tiles: own.tiles.map(r => ({x: r.x + dx, y: r.y + dy, w: r.w, h: r.h})),
+      verify: shift(own.verify, dx, dy), reload: shift(own.reload, dx, dy),
+      instruction: shift(own.instruction, dx, dy),
+      instructionText: own.instructionText,
+    };
+    if (depth > 3) return null;
+    for (const f of doc.querySelectorAll('iframe')) {
+      let d = null;
+      try { d = f.contentDocument; } catch (e) { d = null; }
+      if (!d) continue;
+      const fr = f.getBoundingClientRect();
+      const got = find(d, dx + fr.x, dy + fr.y, depth + 1);
+      if (got) return got;
+    }
+    return null;
+  }
+  const grid = find(document, 0, 0, 0);
   const anchorEl = document.querySelector('.rc-anchor');
   const body = document.body ? document.body.innerText : '';
   return {
     viewport: {sx, sy},
-    tiles, verify: verifyEl ? rect(verifyEl) : null,
-    instruction: instrEl ? rect(instrEl) : null,
-    instructionText: instrEl ? instrEl.innerText : '',
-    anchor: anchorEl ? rect(anchorEl) : null,
+    tiles: grid ? grid.tiles : [],
+    verify: grid ? grid.verify : null,
+    reload: grid ? grid.reload : null,
+    instruction: grid ? grid.instruction : null,
+    instructionText: grid ? grid.instructionText : '',
+    anchor: anchorEl ? rectOf(anchorEl) : null,
     bodyText: body.slice(0, 4000),
     title: document.title,
   };
@@ -402,6 +451,15 @@ def classify_tiles_openai(png: str, instruction: str, n: int) -> list[int]:
 
 
 # --------------------------------------------------------------------------- captcha state machine
+def checkbox_checked(snap: dict) -> bool:
+    """True when the AX checkbox reports a checked value (1/true/checked)."""
+    el = find_ax(snap, r"I[’']m not a robot")
+    if not el:
+        return False
+    val = str(el.get("value") or "").strip().lower()
+    return val in ("1", "true", "checked", "on", "yes")
+
+
 def read_state(snap: dict, png: str) -> str:
     text = ax_text(snap)
     if SUCCESS_RE.search(text):
@@ -414,7 +472,8 @@ def read_state(snap: dict, png: str) -> str:
                     r"select (all|each)", text, re.I):
                 return "grid"
     if re.search(r"I[’']m not a robot", text, re.I):
-        return "checkbox"
+        # The label stays after verification; the checkbox value tells them apart.
+        return "checked" if checkbox_checked(snap) else "checkbox"
     if png and Path(png).exists():
         otext = ocr_text(png)
         if SUCCESS_RE.search(otext):
@@ -422,7 +481,7 @@ def read_state(snap: dict, png: str) -> str:
         if re.search(r"select (all|each)|\bVERIFY\b", otext, re.I):
             return "grid"
         if re.search(r"I[’']m not a robot", otext, re.I):
-            return "checkbox"
+            return "checked" if checkbox_checked(snap) else "checkbox"
     return "unknown"
 
 
@@ -516,7 +575,7 @@ def is_success(win: Window, snap: dict, png: str, args) -> bool:
     if SUCCESS_RE.search(ax_text(snap)):
         return True
     if args.use_chrome_js:
-        js = "JSON.stringify({ok: /verification success|hooray/i.test(document.body.innerText)})"
+        js = "JSON.stringify({ok: /verification\\s+success/i.test(document.body.innerText)})"
         raw = chrome_eval(js, url_hint=args.url_hint)
         if raw and '"ok":true' in raw.lower().replace(" ", ""):
             return True
@@ -532,12 +591,14 @@ def run(args) -> int:
         time.sleep(3)
 
     win = find_window(args.title_regex, pid=args.pid, window_id=args.window_id)
+    win.keep_tmp = args.keep_screenshots or args.dry_run
     pointer_before = pointer_pos()
     try:
         win.start(args.reduced_motion)
         deadline = time.time() + args.timeout
         solved_widget = False
         last_action = ""
+        checkbox_clicks = 0
 
         while time.time() < deadline:
             snap = win.read()
@@ -561,8 +622,20 @@ def run(args) -> int:
                 report_pointer(pointer_before, args)
                 return 0
             if state == "checkbox":
-                click_checkbox(win, snap, png)
+                if checkbox_clicks < 2:
+                    click_checkbox(win, snap, png)
+                    checkbox_clicks += 1
+                    solved_widget = True
+                    time.sleep(args.step_pause)
+                    continue
+                # Clicked twice and the AX value still doesn't say checked: try submitting.
+                state = "checked"
+            if state == "checked":
                 solved_widget = True
+                if last_action != "submitted" and click_submit(win, args):
+                    last_action = "submitted"
+                    time.sleep(args.submit_wait)
+                    continue
                 time.sleep(args.step_pause)
                 continue
             if state == "grid":
@@ -655,6 +728,8 @@ def main(argv=None) -> int:
     p.add_argument("--no-chrome-js", dest="use_chrome_js", action="store_false",
                    help="do not use the Chrome JS bridge (AX/OCR only)")
     p.add_argument("--keep-session", action="store_true", help="leave the cua-driver session running")
+    p.add_argument("--keep-screenshots", action="store_true",
+                   help="keep the temporary window PNGs (they are deleted at exit by default)")
     p.add_argument("--allow-pointer-move", action="store_true",
                    help="do not warn when the real pointer moved during the run")
     p.add_argument("--dry-run", action="store_true", help="read and print the state; click nothing")

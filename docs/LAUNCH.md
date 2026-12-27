@@ -39,9 +39,10 @@ Confirm with Alex.
 > We added three small patches to Freefall 0.2.0 (the frame gate reports
 > separate changed rects, the overlay stops waking the CPU at 60 Hz when idle,
 > and the Jev decider gets the images header it needs) and pinned that version
-> on purpose: newer Freefall builds stop for confirmations on sign-ins and
-> submits, which defeats the point when nobody is watching. The 0.3.1 switch is
-> included as an optional patch.
+> on purpose: with confirmations off, 0.2.0 only still asks for quit and close
+> shortcuts, while 0.3.1 also forces a confirmation on sign-ins, signatures and
+> payments — which defeats the point when nobody is watching. The 0.3.1
+> `always_ask` switch is included as an optional patch.
 >
 > Feedback welcome, especially on the pointer rule and the gate behaviour on
 > other setups. Repo and demo script: https://github.com/abouchard11/evil-twin
@@ -50,14 +51,14 @@ Confirm with Alex.
 
 | Q | A |
 |---|---|
-| Isn't this just Freefall? | Freefall is the engine, yes. We didn't build it. What we added is the working shared-use recipe: background clicks + the visible agent cursor + Hermes MCP wiring + the patches 0.2.0 needed to not stop for confirmations. Credits are at the top of the README. |
-| Why pin 0.2.0 instead of latest? | 0.3.1's gate asks for confirmation on credentials, signatures and payments even with `confirmations = false`. That's right for supervised use and wrong for this. We ship the `always_ask` patch for 0.3.1 if you want the newer code. |
+| Isn't this just Freefall? | Freefall is the engine, yes. We didn't build it. What we added is the working shared-use recipe: background clicks + the visible agent cursor + Hermes MCP wiring + the patches 0.2.0 needed for frame tracking, idle CPU and the Jev header (with `confirmations = false`, 0.2.0 only asks on quit/close shortcuts). Credits are at the top of the README. |
+| Why pin 0.2.0 instead of latest? | 0.2.0 with `confirmations = false` only still asks for quit and close shortcuts; sign-ins, sends and submits go through. 0.3.1's gate also forces confirmation on credentials, signatures and payments even with confirmations off. We pin 0.2.0 (our three patches fix frame tracking, idle CPU and the Jev header — not confirmations) and ship the `always_ask` patch for 0.3.1 if you want the newer code. |
 | Does it really not move my mouse? | Correct. Clicks are posted to the target pid (CGEventToPid or AX press). The script checks `NSEvent.mouseLocation` before and after: 0 px. |
 | Can I use my keyboard/mouse while it works? | Yes, that's the point. The video shows the real pointer typing the whole time. |
 | Which models does it need? | The planner is any OpenAI-compatible endpoint (demo: DeepSeek 4.1 Flash via OpenUncensored); the safety decider is TypeSafe Jev. Both keys are yours. |
 | Linux / Windows? | macOS only for this recipe — Freefall's app is macOS. Freefall and cua-driver have Linux/Windows clients upstream; we haven't tested that path. |
 | Captcha legality / ToS? | It's a real reCAPTCHA v2 demo page. Fine for demos; check the terms of wherever you point it. |
-| Privacy? | Everything runs locally; the brain listens on 127.0.0.1 only. Screenshots go to your configured model and the Jev decider, which is what the gate is for. |
+| Privacy? | The brain, app and scripts run locally and the brain listens on 127.0.0.1 only. Images leave the Mac to the services you configure: your planner model (unless local), the Jev decider (TypeSafe) for safety checks, and — for an image-grid challenge — the vision classifier (`EVIL_TWIN_VISION_API_KEY`, OpenAI by default), which receives the window screenshot unless you pass `--cells`. |
 | Cost? | Your model calls. The demo takes a handful of small calls per task; a couple of cents on the cheap models we used. |
 | Is the blue cursor deepfake-y? | It's just a drawn cursor over the screenshot, not a fake screen recording. The capture is a plain screen recording; the cursor is cua-driver's real overlay window. |
 | Something doesn't work after install. | Permissions are per-signature on macOS. Our installer uses Freefall's stable local identity so you grant Screen Recording/Accessibility once. Troubleshooting is in `docs/HOW-IT-WORKS.md` and the skill. |
@@ -77,8 +78,8 @@ Confirm with Alex.
    cua-driver's agent cursor.
 
 4. I glued three MIT projects together — Hermes (Nous Research), Freefall
-   (Walid Boulanouar), cua-driver (trycua) — and wrote 3 small patches so
-   Freefall 0.2.0 doesn't stop for confirmations mid-task.
+   (Walid Boulanouar), cua-driver (trycua) — plus three small Freefall patches
+   and the recipe to run it with confirmations off (quit/close still ask).
 
 5. Repo, demo script and installer (macOS): github.com/abouchard11/evil-twin
 

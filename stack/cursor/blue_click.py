@@ -82,99 +82,110 @@ def _snapshot(args, session: str):
     }
     if args.out:
         params["screenshot_out_file"] = args.out
-    if args.query:
-        params["query"] = args.query
-    return cua("get_window_state", params)
+    query = getattr(args, "query", None)
+    if query:
+        params["query"] = query
+    snap = cua("get_window_state", params)
+    if isinstance(snap, dict) and snap.get("code"):
+        raise CuaError(f"{snap.get('code')} (pid {snap.get('pid')}, window {snap.get('window_id')}): "
+                       f"{snap.get('suggestion', '')}".strip())
+    return snap
+
+
+def _with_session(args, fn):
+    """Run fn(session) starting a session only when the caller did not pass one."""
+    session = getattr(args, "session", None) or DEFAULT_SESSION
+    own = not getattr(args, "session", None)
+    if own:
+        start_session(session, getattr(args, "reduced_motion", "off"))
+    try:
+        return fn(session)
+    finally:
+        if own:
+            try:
+                end_session(session)
+            except CuaError:
+                pass
 
 
 def cmd_snapshot(a) -> int:
-    session = a.session or DEFAULT_SESSION
-    own = not a.keep
-    if not a.session:
-        start_session(session, a.reduced_motion)
-    snap = _snapshot(a, session)
-    elements = snap.get("elements") or []
-    print(f"window: {snap.get('window_title')!r}  app: {snap.get('app_name')}")
-    print(f"snapshot: {snap.get('snapshot_id')}  elements: {snap.get('total_element_count', len(elements))}")
-    if a.out:
-        print(f"screenshot: {snap.get('screenshot_file_path', a.out)}")
-    for e in elements[: a.limit]:
-        frame = e.get("frame") or {}
-        text = e.get("label") or e.get("value") or ""
-        print(f"  [{e.get('element_index')}] {e.get('role')} {text!r} "
-              f"@ {frame.get('x')},{frame.get('y')} {frame.get('w')}x{frame.get('h')}")
-    for line in (snap.get("tree_markdown") or "").splitlines()[: a.limit]:
-        if line.strip():
-            print(f"  md| {line}")
-    if own:
-        end_session(session)
-    return 0
+    def go(session):
+        snap = _snapshot(a, session)
+        elements = snap.get("elements") or []
+        print(f"window: {snap.get('window_title')!r}  app: {snap.get('app_name')}")
+        print(f"snapshot: {snap.get('snapshot_id')}  elements: {snap.get('total_element_count', len(elements))}")
+        if a.out:
+            print(f"screenshot: {snap.get('screenshot_file_path', a.out)}")
+        for e in elements[: a.limit]:
+            frame = e.get("frame") or {}
+            text = e.get("label") or e.get("value") or ""
+            print(f"  [{e.get('element_index')}] {e.get('role')} {text!r} "
+                  f"@ {frame.get('x')},{frame.get('y')} {frame.get('w')}x{frame.get('h')}")
+        for line in (snap.get("tree_markdown") or "").splitlines()[: a.limit]:
+            if line.strip():
+                print(f"  md| {line}")
+        return 0
+
+    if a.keep:
+        return go(a.session or DEFAULT_SESSION)
+    return _with_session(a, go)
 
 
 def cmd_click_text(a) -> int:
-    """Click the first AX element whose label/value contains --label."""
-    session = a.session or DEFAULT_SESSION
-    own = not a.session
-    if own:
-        start_session(session, a.reduced_motion)
-    snap = _snapshot(a, session)
-    needle = a.label.lower()
-    match = None
-    for e in snap.get("elements") or []:
-        text = " ".join(str(e.get(k) or "") for k in ("label", "value", "title"))
-        if needle in text.lower():
-            match = e
-            break
-    if match is None:
-        # Fall back to the markdown tree: `[element_index N] AXCheckBox "I'm not a robot"`.
-        for line in (snap.get("tree_markdown") or "").splitlines():
-            if needle in line.lower() and "[element_index" in line:
-                idx = int(line.split("[element_index", 1)[1].split("]", 1)[0])
-                for e in snap.get("elements") or []:
-                    if e.get("element_index") == idx:
-                        match = e
-                        break
-                if match is None:
-                    match = {"element_index": idx, "role": "unknown", "label": line.strip()}
+    def go(session):
+        """Click the first AX element whose label/value contains --label."""
+        snap = _snapshot(a, session)
+        needle = a.label.lower()
+        match = None
+        for e in snap.get("elements") or []:
+            text = " ".join(str(e.get(k) or "") for k in ("label", "value", "title"))
+            if needle in text.lower():
+                match = e
                 break
-    if match is None:
-        print(f"no element containing {a.label!r} in {snap.get('window_title')!r}", file=sys.stderr)
-        if own:
-            end_session(session)
-        return 1
-    params = {
-        "pid": a.pid,
-        "window_id": a.window_id,
-        "element_index": match.get("element_index"),
-        "snapshot_id": snap.get("snapshot_id"),
-        "session": session,
-        "delivery_mode": a.delivery_mode,
-    }
-    result = cua("click", params)
-    print(json.dumps(result))
-    if own:
-        end_session(session)
-    return 0
+        if match is None:
+            # Fall back to the markdown tree: `[element_index N] AXCheckBox "I'm not a robot"`.
+            for line in (snap.get("tree_markdown") or "").splitlines():
+                if needle in line.lower() and "[element_index" in line:
+                    idx = int(line.split("[element_index", 1)[1].split("]", 1)[0])
+                    for e in snap.get("elements") or []:
+                        if e.get("element_index") == idx:
+                            match = e
+                            break
+                    if match is None:
+                        match = {"element_index": idx, "role": "unknown", "label": line.strip()}
+                    break
+        if match is None:
+            print(f"no element containing {a.label!r} in {snap.get('window_title')!r}", file=sys.stderr)
+            return 1
+        result = cua("click", {
+            "pid": a.pid,
+            "window_id": a.window_id,
+            "element_index": match.get("element_index"),
+            "snapshot_id": snap.get("snapshot_id"),
+            "session": session,
+            "delivery_mode": a.delivery_mode,
+        })
+        print(json.dumps(result))
+        return 0
+
+    return _with_session(a, go)
 
 
 def cmd_click_xy(a) -> int:
-    """Click at window-screenshot pixel coordinates (x, y) in the background."""
-    session = a.session or DEFAULT_SESSION
-    own = not a.session
-    if own:
-        start_session(session, a.reduced_motion)
-    result = cua("click", {
-        "pid": a.pid,
-        "window_id": a.window_id,
-        "x": a.x,
-        "y": a.y,
-        "session": session,
-        "delivery_mode": a.delivery_mode,
-    })
-    print(json.dumps(result))
-    if own:
-        end_session(session)
-    return 0
+    def go(session):
+        """Click at window-screenshot pixel coordinates (x, y) in the background."""
+        result = cua("click", {
+            "pid": a.pid,
+            "window_id": a.window_id,
+            "x": a.x,
+            "y": a.y,
+            "session": session,
+            "delivery_mode": a.delivery_mode,
+        })
+        print(json.dumps(result))
+        return 0
+
+    return _with_session(a, go)
 
 
 def cmd_cursor(a) -> int:

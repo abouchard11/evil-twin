@@ -51,7 +51,18 @@ fi
 
 if ! command -v cua-driver >/dev/null 2>&1 || [ "$MODE" = update ]; then
   echo "==> installing cua-driver (official installer)"
-  curl -fsSL "$INSTALL_URL" | bash
+  TMP_INSTALL="$(mktemp "${TMPDIR:-/tmp}/cua-install.XXXXXX")"
+  if ! curl -fsSL "$INSTALL_URL" -o "$TMP_INSTALL"; then
+    rm -f "$TMP_INSTALL"
+    echo "error: could not download $INSTALL_URL" >&2
+    exit 1
+  fi
+  if ! bash "$TMP_INSTALL"; then
+    rm -f "$TMP_INSTALL"
+    echo "error: cua-driver installer failed" >&2
+    exit 1
+  fi
+  rm -f "$TMP_INSTALL"
 fi
 
 # Stop whatever daemon is running so the new flag takes effect.
@@ -64,7 +75,23 @@ sleep 1
 echo "==> starting cua-driver daemon with the agent cursor animation"
 mkdir -p "$(dirname "$LOG")"
 nohup cua-driver serve --cursor-reduced-motion off >>"$LOG" 2>&1 &
-sleep 2
+
+# Wait until the daemon actually answers before reporting success.
+ready=0
+i=0
+while [ "$i" -lt 15 ]; do
+  if cua-driver call list_windows '{}' >/dev/null 2>&1; then
+    ready=1
+    break
+  fi
+  sleep 1
+  i=$((i + 1))
+done
+if [ "$ready" != 1 ]; then
+  echo "error: cua-driver daemon did not become ready (see $LOG)" >&2
+  tail -n 20 "$LOG" >&2 || true
+  exit 1
+fi
 
 status
 echo

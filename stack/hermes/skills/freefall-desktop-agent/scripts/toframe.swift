@@ -34,9 +34,13 @@ let pad = 8.0
 let ax0 = max(Double(db.minX), x0 - pad), ay0 = max(Double(db.minY), y0 - pad)
 let ax1 = min(Double(db.maxX), x1 + pad), ay1 = min(Double(db.maxY), y1 + pad)
 let aw = ax1 - ax0, ah = ay1 - ay0
-let longEdge = max(aw, ah)
+// Freefall's Mapping.frameSize multiplies the crop by the display scale first
+// (Retina = 2x), then caps the long edge at 1280 px — mirror it here.
+let dispScale = Double(CGDisplayPixelsWide(disp)) / max(1.0, db.width)
+let pw = aw * dispScale, ph = ah * dispScale
+let longEdge = max(pw, ph)
 let k = longEdge > 1280 ? 1280.0 / longEdge : 1.0
-let shotW = max(1, Int((aw * k).rounded())), shotH = max(1, Int((ah * k).rounded()))
+let shotW = max(1, Int((pw * k).rounded())), shotH = max(1, Int((ph * k).rounded()))
 print("area x=\(ax0) y=\(ay0) w=\(aw) h=\(ah) frame=\(shotW)x\(shotH)")
 let fx = (gx - ax0) * Double(shotW) / aw
 let fy = (gy - ay0) * Double(shotH) / ah
