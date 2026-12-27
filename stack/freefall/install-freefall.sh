@@ -2,7 +2,7 @@
 # Install Freefall v0.2.0 + Evil Twin patches + the app + brain LaunchAgent.
 #
 #   install-freefall.sh                  clone/patch/build into ~/dev/freefall
-#   install-freefall.sh --dir DIR        install somewhere else
+#   install-freefall.sh --dir DIR        install somewhere else (relative paths are made absolute)
 #   install-freefall.sh --brain-only     Python brain only (no Swift app build)
 #   install-freefall.sh --skip-patches   use the checkout as-is
 #   install-freefall.sh --version v0.3.1 --skip-patches --always-ask   optional 0.3.1 path (the three
@@ -21,7 +21,7 @@ ALWAYS_ASK=0
 SKIP_PATCHES=0
 INSTALL_AGENT=1
 
-usage() { sed -n '2,10p' "$0"; }
+usage() { sed -n '2,11p' "$0"; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -39,16 +39,25 @@ done
 step() { printf '\n==> %s\n' "$1"; }
 fail() { printf '\nerror: %s\n' "$1" >&2; exit 1; }
 
+# Absolute path: the CLI symlink and the LaunchAgent resolve it from elsewhere.
+case "$DIR" in
+  /*) ;;
+  *) DIR="$(mkdir -p "$(dirname "$DIR")" && cd "$(dirname "$DIR")" && pwd)/$(basename "$DIR")" ;;
+esac
+
 [ "$(uname -s)" = Darwin ] || fail "Freefall's app is macOS only."
 MACOS_MAJOR=$(sw_vers -productVersion | cut -d. -f1)
 [ "$MACOS_MAJOR" -ge 14 ] || fail "Freefall needs macOS 14 or newer (this Mac has $(sw_vers -productVersion))."
 command -v git >/dev/null 2>&1 || fail "git is missing."
 command -v xcode-select >/dev/null 2>&1 || fail "Xcode Command Line Tools are missing (xcode-select --install)."
 
+# A fresh Mac may have no global git identity; git am / commit need one.
+IDENT_NAME="Evil Twin installer"
+IDENT_EMAIL="installer@evil-twin.local"
+
 # ---------------------------------------------------------------- source + patches
 step "Freefall $VERSION in $DIR"
 if [ ! -d "$DIR/.git" ]; then
-  mkdir -p "$(dirname "$DIR")"
   git clone --quiet "$UPSTREAM" "$DIR"
   git -C "$DIR" -c advice.detachedHead=false checkout --quiet -b evil-twin "$VERSION"
 else
@@ -59,23 +68,32 @@ fi
 
 if [ "$SKIP_PATCHES" = 0 ]; then
   step "Apply Evil Twin patches"
-  if git -C "$DIR" apply --reverse --check "$PATCH_DIR/patches/0001-Report-separate-changed-rects-so-distant-changes-do-.patch" 2>/dev/null; then
+  applied=1
+  for p in "$PATCH_DIR"/patches/*.patch; do
+    git -C "$DIR" apply --reverse --check "$p" 2>/dev/null || applied=0
+  done
+  if [ "$applied" = 1 ]; then
     echo "patches already applied"
   else
     git -C "$DIR" -c advice.detachedHead=false checkout --quiet -B evil-twin "$VERSION"
-    git -C "$DIR" am "$PATCH_DIR"/patches/*.patch
-  fi
-  if [ "$ALWAYS_ASK" = 1 ]; then
-    if git -C "$DIR" apply --reverse --check "$PATCH_DIR/evil-twin-0.3.1-always-ask.patch" 2>/dev/null; then
-      echo "always_ask patch already applied"
-    else
-      git -C "$DIR" apply "$PATCH_DIR/evil-twin-0.3.1-always-ask.patch"
-      git -C "$DIR" commit --quiet -am "Local shared-use: always_ask=false lets confirmations off skip forced asks"
-      echo "always_ask patch applied"
+    if ! git -C "$DIR" -c user.name="$IDENT_NAME" -c user.email="$IDENT_EMAIL" \
+        am "$PATCH_DIR"/patches/*.patch; then
+      git -C "$DIR" am --abort 2>/dev/null || true
+      fail "could not apply the v0.2.0 patch series to $VERSION (they target v0.2.0; use --skip-patches with another tag)"
     fi
   fi
-elif [ "$ALWAYS_ASK" = 1 ]; then
-  fail "--always-ask needs patches (drop --skip-patches); the patch applies to v0.3.1 only."
+fi
+
+if [ "$ALWAYS_ASK" = 1 ]; then
+  step "Apply always_ask patch (v0.3.1)"
+  if git -C "$DIR" apply --reverse --check "$PATCH_DIR/evil-twin-0.3.1-always-ask.patch" 2>/dev/null; then
+    echo "always_ask patch already applied"
+  else
+    git -C "$DIR" apply "$PATCH_DIR/evil-twin-0.3.1-always-ask.patch"
+    git -C "$DIR" -c user.name="$IDENT_NAME" -c user.email="$IDENT_EMAIL" \
+      commit --quiet -am "Local shared-use: always_ask=false lets confirmations off skip forced asks"
+    echo "always_ask patch applied"
+  fi
 fi
 
 # ---------------------------------------------------------------- brain + app
@@ -105,10 +123,11 @@ if [ ! -f "$HOME/.config/freefall/keys.env" ]; then
   umask 077
   cat > "$HOME/.config/freefall/keys.env" <<'KEYS'
 # Evil Twin — model keys for Freefall. Keep this file private (chmod 600).
+# One KEY=value per line. Put comments on their own lines, not after a value.
 # Uncomment and fill the ones you use:
-# OPENUNCENSORED_API_KEY=        # planner slot "openai-compatible" in config.toml
-# TYPESAFE_API_KEY=              # Jev safety decider (decider = "jev")
-# OPENROUTER_API_KEY=            # Jev through OpenRouter, or an openrouter:* planner
+# OPENUNCENSORED_API_KEY=
+# TYPESAFE_API_KEY=
+# OPENROUTER_API_KEY=
 # OPENAI_API_KEY=
 KEYS
   chmod 600 "$HOME/.config/freefall/keys.env"
@@ -120,10 +139,14 @@ if [ "$INSTALL_AGENT" = 1 ]; then
   step "LaunchAgent com.midnightdev.freefall-brain"
   mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
   PLIST="$HOME/Library/LaunchAgents/com.midnightdev.freefall-brain.plist"
-  HOME_ESC=$(printf '%s' "$HOME" | sed 's/[&|]/\\&/g')
-  DIR_ESC=$(printf '%s' "$DIR" | sed 's/[&|]/\\&/g')
+  # XML-escape the values first, then escape them for sed's replacement text.
+  xml_esc() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
+  sed_esc() { printf '%s' "$1" | sed 's/[&|\\]/\\&/g'; }
+  HOME_ESC=$(sed_esc "$(xml_esc "$HOME")")
+  DIR_ESC=$(sed_esc "$(xml_esc "$DIR")")
   sed "s|__HOME__|$HOME_ESC|g; s|__BRAIN__|$HOME_ESC/.local/bin/freefall-brain|g; s|__FREEFALL_HOME__|$DIR_ESC|g" \
     "$PATCH_DIR/com.midnightdev.freefall-brain.plist" > "$PLIST"
+  plutil -lint "$PLIST" >/dev/null || fail "generated a malformed LaunchAgent plist at $PLIST"
   launchctl bootout "gui/$(id -u)/com.midnightdev.freefall-brain" 2>/dev/null || true
   launchctl bootstrap "gui/$(id -u)" "$PLIST" || fail "could not load $PLIST"
   echo "brain loaded (log: ~/Library/Logs/freefall-brain.log)"
@@ -136,6 +159,8 @@ Freefall is installed at $DIR.
 
 Next:
   1. Put your model keys in ~/.config/freefall/keys.env
+     Then restart the brain so it picks them up:
+       launchctl kickstart -k gui/$(id -u)/com.midnightdev.freefall-brain
   2. Grant Screen Recording / Accessibility / Input Monitoring when macOS asks
      (open $DIR/app/build/Freefall.app once)
   3. Check:  freefall doctor

@@ -23,8 +23,9 @@ VERIFY → Submit). `run_captcha.py` prints
 |---|---|---|---|
 | Pre-record check, 2026-12-27 (Chrome, reCAPTCHA v2 demo, checkbox + Submit) | — | — | **0 px** |
 
-The recording pass logs the per-take delta; fill this table from
-`takes/takes.json` when the take is chosen.
+The recording pass logs the per-take delta in the `run_captcha.py` console
+output; keep each take's log in `takes/` and copy the delta line from the
+chosen take's log into this table.
 
 ## Captcha solve time
 
@@ -36,8 +37,9 @@ The recording pass logs the per-take delta; fill this table from
 | pending | | | |
 
 Reference from the 2026-12-27 pre-record test: the instant-green-check path
-(checkbox → Submit → success) completed in a single run with no grid; the
-image-grid path needs 2–10 s per tile click plus VERIFY.
+(checkbox → Submit → success) completed in a single run with no grid (wall-clock
+time not recorded to the second); the image-grid path needs 2–10 s per tile
+click plus VERIFY.
 
 ## Idle CPU of the companion overlay (Freefall patch 0002)
 

@@ -47,7 +47,7 @@ if [ -z "$DEVICE" ]; then
   # The screen device is usually "Capture screen 0" (index 2 or 3 on most Macs).
   # --list prints the exact index; override with --device "N:none".
   DEVICE=$(ffmpeg -hide_banner -f avfoundation -list_devices true -i "" 2>&1 \
-    | awk '/Capture screen 0/ {print $1}' | tr -d '[]:')
+    | sed -n 's/.*\[\([0-9][0-9]*\)\] Capture screen 0.*/\1/p' | head -1)
   if [ -z "$DEVICE" ]; then
     echo "could not find a screen capture device; run --list and pass --device \"N:none\"" >&2
     exit 1

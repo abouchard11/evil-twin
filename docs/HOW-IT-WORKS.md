@@ -98,6 +98,23 @@ config. That single header is patch `0003`.
 Each patch has its upstream tests included (Swift `FrameGateDriftTests` /
 `SafetyTests` / `ClientTests`, Python `test_openai_adapters.py`).
 
+### Open follow-ups raised in the CodeRabbit review of the patches
+
+These change Swift code that would need a rebuild and re-test, so they are
+recorded here rather than applied to the patch files:
+
+- **0001:** `FrameGate.feed` measures a cell against the stored baseline. If a
+  cell moved while a *distant* cell triggered the emission, that cell's
+  baseline stays old and a later small move can be missed; also compare
+  against the last emitted frame.
+- **0002:** the heartbeat JPEG cache is consulted before the Private-mode
+  eligibility checks (bound process alive, target window visible); clear
+  `lastEncoded` on those early returns so a dead target cannot keep emitting
+  a cached frame.
+- **0002 / `BuddyModel`:** after a Live session ends, `micLevel` can stay just
+  above the `0.001` fast-step threshold, so an idle overlay keeps stepping at
+  60 Hz — clamp the level or use the same threshold as the smoothing.
+
 ## 5. The captcha flow, step by step
 
 `demo/run_captcha.py` is the honest version of what the video shows:

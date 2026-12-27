@@ -16,7 +16,7 @@ Optional, not bundled:
 
 | Project | Author | License | Link |
 |---|---|---|---|
-| **Camoufox / camofox-browser** (anti-detect browser for bot-walled pages) | CamoFox MCP contributors, based on Camoufox | MIT, Copyright (c) 2026 CamoFox MCP Contributors | <https://github.com/daijro/camoufox> |
+| **Camoufox** (anti-detect browser engine for bot-walled pages) | daijro and Camoufox contributors | MPL-2.0 | <https://github.com/daijro/camoufox> |
 
 Each upstream project's own `LICENSE` file travels with its source. If you
 redistribute a binary built from this repo, include the upstream MIT notices

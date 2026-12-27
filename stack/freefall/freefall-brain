@@ -57,6 +57,13 @@ def parse_env_file(path: Path) -> dict[str, str]:
         value = value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
             value = value[1:-1]
+        else:
+            # Drop a trailing `# comment` on unquoted values so pasted examples
+            # never forward the comment as part of the key.
+            for sep in (" #", "\t#"):
+                if sep in value:
+                    value = value.split(sep, 1)[0].rstrip()
+                    break
         if name:
             values[name] = value
     return values

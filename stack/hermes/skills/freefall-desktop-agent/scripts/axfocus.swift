@@ -26,3 +26,4 @@ if let wins = attr(app, kAXWindowsAttribute) as? [AXUIElement] { for w in wins {
 guard let el = found else { print("not found:", wantTitle); exit(1) }
 let err = AXUIElementSetAttributeValue(el, attrName as CFString, kCFBooleanTrue)
 print("set", attrName, "->", err.rawValue, "readback:", s(el, attrName))
+if err != .success { exit(1) }

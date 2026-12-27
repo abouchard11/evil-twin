@@ -4,9 +4,7 @@
 
 A second, visible cursor that works the same desktop you're typing in — and never touches your mouse.
 
-![Evil Twin solves a reCAPTCHA v2 in one Chrome window while the real pointer keeps typing in another](assets/evil-twin.gif)
-
-*[Watch the 65-second demo](assets/evil-twin.mp4)* — left: Chrome + the blue agent cursor solving a real reCAPTCHA v2. Right: a text window where the real pointer keeps typing. The pointer never moves.
+*Demo video and GIF land with the recording — see [assets/README.md](assets/README.md). In the take: left, Chrome + the blue agent cursor solving a real reCAPTCHA v2; right, a text window where the real pointer keeps typing. The pointer never moves.*
 
 ```bash
 git clone https://github.com/abouchard11/evil-twin.git && cd evil-twin && ./install.sh
@@ -32,7 +30,7 @@ Bring your own model. The demo uses a planner (DeepSeek 4.1 Flash via OpenUncens
 
 ## Why it's different
 
-- **No pointer hijack.** Background clicks are posted to the target process (`CGEvent` to pid / AX press). The real pointer stays where you left it — measured `NSEvent.mouseLocation` delta after every action: **0 px**.
+- **No pointer hijack.** Background clicks are posted to the target process (`CGEvent` to pid / AX press). The real pointer stays where you left it — `demo/run_captcha.py` records `NSEvent.mouseLocation` before and after a full run and prints the delta: **0 px**.
 - **You can see the agent.** cua-driver's `cua.default` agent cursor draws an arc → loop → ripple click where the agent is working, on screen, without moving your mouse. (macOS Reduce Motion hides the animation; the setup script turns it off for the daemon.)
 - **It solves a real challenge.** Not a sandbox: a real Google reCAPTCHA v2 — checkbox → image grid → VERIFY → Submit → *"Verification Success... Hooray!"* — while a person types in another window.
 - **Reproducible.** `demo/run_captcha.py` is the whole run, scripted: find the window, read the AX tree and screenshot, click, solve the grid, assert the success text.
@@ -52,12 +50,18 @@ cd evil-twin
 
 Then:
 
-1. **Add model keys** to `~/.config/freefall/keys.env` (see `stack/freefall/config.toml.example` for which names are read):
+1. **Add model keys** to `~/.config/freefall/keys.env` (one `KEY=value` per line — see `stack/freefall/config.toml.example` for which names are read), then restart the brain so it picks them up:
+
+   ```bash
+   launchctl kickstart -k gui/$(id -u)/com.midnightdev.freefall-brain
+   ```
 
    ```dotenv
    OPENUNCENSORED_API_KEY=...   # planner (OpenAI-compatible base URL in config.toml)
    TYPESAFE_API_KEY=...         # Jev safety decider
    ```
+
+   The demo's image-grid classifier is separate from the brain: set `EVIL_TWIN_VISION_API_KEY` (or `OPENAI_API_KEY`) and optionally `EVIL_TWIN_VISION_MODEL` / `EVIL_TWIN_VISION_BASE_URL` in the shell that runs `demo/run_captcha.py`.
 
 2. **Wire Hermes** — merge `stack/hermes/mcp.json` into your Hermes `config.yaml` (or `<profile>/config.yaml`) and copy the two skills:
 
@@ -66,20 +70,24 @@ Then:
          ~/.hermes/profiles/<profile>/skills/
    ```
 
+   In `mcp.json`, replace `/Users/YOU` with your home directory (`$HOME`) — or use the exact line `./install.sh` prints at the end.
+
    `stack/hermes/prompt.md` is the one-paragraph agent contract (shared-use, background, confirmations off).
 
-3. **Start the app** (the installer's LaunchAgent does this at login) and check:
+3. **Start the app.** The installer's LaunchAgent starts the *brain* at login; open Freefall.app once yourself (it connects to the brain), and check:
 
    ```bash
    freefall doctor
    cua-driver status
    ```
 
-4. **Try the demo** on a visible Chrome window:
+4. **Try the demo** on a visible Chrome window (with **View → Developer → Allow JavaScript from Apple Events** on for the automatic image-grid path):
 
    ```bash
-   python3 demo/run_captcha.py --url https://www.google.com/recaptcha/api2/demo
+   python3 demo/run_captcha.py --open https://www.google.com/recaptcha/api2/demo
    ```
+
+   Grid tiles are read through the same-origin challenge iframe, so the google.com demo URL is the path that fully works unattended; the local `demo/page` page works for the checkbox and Submit flow (its reCAPTCHA iframe is cross-origin).
 
 Run `./install.sh --help` for the flags (`--freefall-dir`, `--brain-only`, `--no-cua`, `--with-always-ask` on v0.3.1, …).
 
@@ -137,7 +145,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · why each patch exists: 
 | **Freefall** | Walid Boulanouar and contributors — MIT |
 | **Hermes Agent** | Nous Research — MIT |
 | **cua-driver** | Cua AI, Inc. — MIT |
-| **Camoufox / camofox-browser** | CamoFox MCP contributors — MIT (optional) |
+| **Camoufox** | daijro and contributors — MPL-2.0 (optional browser engine) |
 | **Evil Twin** | Alex Bouchard and contributors — MIT |
 
 See [NOTICE.md](NOTICE.md) for the full texts.
