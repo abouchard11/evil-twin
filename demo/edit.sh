@@ -72,7 +72,7 @@ if [ -n "$START" ]; then set -- "$@" -ss "$START"; fi
 if [ -n "$END" ]; then set -- "$@" -to "$END"; fi
 [ "$SPEED" != 1 ] && FILTER="setpts=PTS/$SPEED" || FILTER="null"
 
-ffmpeg "$@" -an -vf "$FILTER,fps=30,format=yuv420p" -c:v libx264 -preset fast -crf 16 "$TMP/clip.mp4"
+"$FFMPEG" "$@" -an -vf "$FILTER,fps=30,format=yuv420p" -c:v libx264 -preset fast -crf 16 "$TMP/clip.mp4"
 
 # ---------------------------------------------------------------- 2. captions
 if [ -n "$SRT" ]; then
@@ -122,7 +122,7 @@ if [ "$MAKE_GIF" = 1 ]; then
     fi
     tries=$((tries + 1))
     W=$((W * 4 / 5))
-    if [ "$F" -gt 10 ]; then F=$((F - 2)); else F=8; fi
+    if [ "$F" -gt 10 ]; then F=$((F - 2)); elif [ "$F" -gt 4 ]; then F=$((F - 1)); fi
     echo "GIF is $((SIZE / 1048576)) MB (> 14 MB); retrying at ${W}px ${F} fps" >&2
   done
   if [ "$SIZE" -gt "$GIF_LIMIT_BYTES" ]; then

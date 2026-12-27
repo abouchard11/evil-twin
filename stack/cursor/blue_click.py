@@ -127,7 +127,10 @@ def cmd_snapshot(a) -> int:
         return 0
 
     if a.keep:
-        return go(a.session or DEFAULT_SESSION)
+        session = a.session or DEFAULT_SESSION
+        if not a.session:
+            start_session(session, a.reduced_motion)
+        return go(session)
     return _with_session(a, go)
 
 

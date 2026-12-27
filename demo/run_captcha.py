@@ -109,8 +109,11 @@ class Window:
     def end(self):
         try:
             cua("end_session", {"session": self.session})
-        except CuaError:
+        except (CuaError, subprocess.TimeoutExpired):
             pass
+        self.cleanup()
+
+    def cleanup(self):
         if not self.keep_tmp:
             shutil.rmtree(self.tmp, ignore_errors=True)
 
@@ -232,27 +235,45 @@ def find_ax(snap: dict, pattern: str) -> dict | None:
 
 
 # --------------------------------------------------------------------------- Chrome bridge + geometry
-def chrome_eval(js: str, url_hint: str = "", timeout: int = 20) -> str | None:
-    """Run JS in the matching Chrome tab through stack/chrome/run.sh. None if unavailable."""
+def chrome_tabs(timeout: int = 20) -> list[tuple[str, str, str]]:
+    """[(window_id, tab_id, url)] from stack/chrome/tabs.sh; [] if unavailable."""
     tabs = CHROME_BRIDGE / "tabs.sh"
-    run = CHROME_BRIDGE / "run.sh"
-    if not (tabs.exists() and run.exists()):
-        return None
+    if not tabs.exists():
+        return []
     try:
-        listing = subprocess.run(["zsh", str(tabs)], capture_output=True, text=True, timeout=timeout).stdout
+        out = subprocess.run(["zsh", str(tabs)], capture_output=True, text=True, timeout=timeout).stdout
     except (subprocess.TimeoutExpired, OSError):
+        return []
+    rows = []
+    for ln in out.splitlines():
+        parts = ln.split(" ", 2)
+        if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
+            rows.append((parts[0], parts[1], parts[2]))
+    return rows
+
+
+def chrome_eval(js: str, url_hint: str = "", timeout: int = 20,
+                tab: tuple[str, str] | None = None) -> str | None:
+    """Run JS in the matching Chrome tab through stack/chrome/run.sh. None if unavailable."""
+    run = CHROME_BRIDGE / "run.sh"
+    if not run.exists():
         return None
-    rows = [ln.split(" ", 2) for ln in listing.splitlines() if ln.count(" ") >= 2]
-    rows = [r for r in rows if len(r) == 3 and len(r[0]) >= 1]
-    if url_hint:
-        try:
-            rx = re.compile(url_hint, re.I)
-        except re.error:
-            rx = re.compile(re.escape(url_hint), re.I)
-        rows = [r for r in rows if rx.search(r[2])]
-    if not rows:
-        return None
-    wid, tid = rows[0][0], rows[0][1]
+    if tab:
+        wid, tid = tab
+    else:
+        rows = chrome_tabs(timeout)
+        if url_hint:
+            # "a|b|c" is a set of alternatives (the default hint); a plain hint
+            # from the user stays a literal substring, even with ? or + in it.
+            if "|" in url_hint:
+                alts = [a for a in url_hint.split("|") if a]
+                rx = re.compile("|".join(re.escape(a) for a in alts), re.I)
+                rows = [r for r in rows if rx.search(r[2])]
+            else:
+                rows = [r for r in rows if url_hint.lower() in r[2].lower()]
+        if not rows:
+            return None
+        wid, tid = rows[0][0], rows[0][1]
     with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as fh:
         fh.write(js)
         js_path = fh.name
@@ -329,8 +350,8 @@ JSON.stringify((() => {
 """
 
 
-def dom_geometry(url_hint: str = "") -> dict | None:
-    raw = chrome_eval(DOM_GEOMETRY_JS, url_hint=url_hint)
+def dom_geometry(url_hint: str = "", tab: tuple[str, str] | None = None) -> dict | None:
+    raw = chrome_eval(DOM_GEOMETRY_JS, url_hint=url_hint, tab=tab)
     if not raw:
         return None
     try:
@@ -504,7 +525,7 @@ def click_checkbox(win: Window, snap: dict, png: str) -> bool:
 
 
 def solve_grid(win: Window, snap: dict, png: str, args) -> bool:
-    dom = dom_geometry(args.url_hint) if args.use_chrome_js else None
+    dom = dom_geometry(args.url_hint, getattr(args, "tab_binding", None)) if args.use_chrome_js else None
     if not dom or not dom.get("tiles"):
         log("no DOM geometry (Chrome JS bridge unavailable?) — cannot locate tiles reliably")
         return False
@@ -576,7 +597,7 @@ def is_success(win: Window, snap: dict, png: str, args) -> bool:
         return True
     if args.use_chrome_js:
         js = "JSON.stringify({ok: /verification\\s+success/i.test(document.body.innerText)})"
-        raw = chrome_eval(js, url_hint=args.url_hint)
+        raw = chrome_eval(js, url_hint=args.url_hint, tab=getattr(args, "tab_binding", None))
         if raw and '"ok":true' in raw.lower().replace(" ", ""):
             return True
     if png and Path(png).exists() and SUCCESS_RE.search(ocr_text(png)):
@@ -585,10 +606,20 @@ def is_success(win: Window, snap: dict, png: str, args) -> bool:
 
 
 def run(args) -> int:
+    args.tab_binding = None
     if args.open:
+        before = chrome_tabs()
         log(f"opening {args.open}")
         subprocess.run(["open", "-a", "Google Chrome", args.open], check=False)
         time.sleep(3)
+        # Bind the JS bridge to the tab this run just opened, not an older tab
+        # that happens to match the URL hint.
+        seen = {(w, t) for w, t, _ in before}
+        for w, t, url in chrome_tabs():
+            if (w, t) not in seen and args.url_hint.split("|")[0].lower() in url.lower():
+                args.tab_binding = (w, t)
+                log(f"Chrome tab for this run: window={w} tab={t} url={url}")
+                break
 
     win = find_window(args.title_regex, pid=args.pid, window_id=args.window_id)
     win.keep_tmp = args.keep_screenshots or args.dry_run
@@ -662,6 +693,8 @@ def run(args) -> int:
     finally:
         if not args.keep_session:
             win.end()
+        else:
+            win.cleanup()
 
 
 def report_pointer(before: tuple[float, float] | None, args) -> float | None:
@@ -691,7 +724,7 @@ def click_submit_refresh(win: Window, snap: dict, dom: dict, args):
               y: window.screenY + (window.outerHeight - window.innerHeight) + r.y + r.height/2};
     })())
     """
-    raw = chrome_eval(js, url_hint=args.url_hint)
+    raw = chrome_eval(js, url_hint=args.url_hint, tab=getattr(args, "tab_binding", None))
     if not raw or raw == "null":
         return
     try:

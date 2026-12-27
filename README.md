@@ -54,6 +54,7 @@ Then:
 
    ```bash
    launchctl kickstart -k gui/$(id -u)/com.midnightdev.freefall-brain
+   # then quit and reopen Freefall.app — the v0.2.0 app does not reconnect to a restarted brain on its own
    ```
 
    ```dotenv
@@ -77,7 +78,7 @@ Then:
 3. **Start the app.** The installer's LaunchAgent starts the *brain* at login; open Freefall.app once yourself (it connects to the brain), and check:
 
    ```bash
-   freefall doctor
+   ~/.local/bin/freefall doctor
    cua-driver status
    ```
 
