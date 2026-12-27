@@ -123,10 +123,10 @@ if [ "$MAKE_GIF" = 1 ]; then
     tries=$((tries + 1))
     W=$((W * 4 / 5))
     if [ "$F" -gt 10 ]; then F=$((F - 2)); else F=8; fi
-    echo "GIF is $(($SIZE / 1048576)) MB (> 14 MB); retrying at ${W}px ${F} fps" >&2
+    echo "GIF is $((SIZE / 1048576)) MB (> 14 MB); retrying at ${W}px ${F} fps" >&2
   done
   if [ "$SIZE" -gt "$GIF_LIMIT_BYTES" ]; then
-    echo "warning: $GIF is $(($SIZE / 1048576)) MB, over the 14 MB README budget — lower --gif-width/--gif-fps or shorten the clip" >&2
+    echo "warning: $GIF is $((SIZE / 1048576)) MB, over the 14 MB README budget — lower --gif-width/--gif-fps or shorten the clip" >&2
   fi
   echo "wrote $GIF ($(du -h "$GIF" | cut -f1))"
 fi
