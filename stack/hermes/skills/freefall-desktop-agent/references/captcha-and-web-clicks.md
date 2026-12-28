@@ -23,8 +23,8 @@
   the 960×1042 demo window the offset was **+ (197, 332)**
   (page = local + (197, 245)). Crop one tile first to verify the offset.
 - **Flow in one script** (expiry 60–120 s — no human turn between steps):
-  cua click checkbox → CDP read tiles → screenshot → numbered 3×3 contact sheet
-  → one vision call ("which numbered tiles contain X?") → cua click tiles →
+  cua click checkbox → CDP read tiles → screenshot → numbered contact sheet of every returned tile
+  (3×3 or 4×4, row-major 0…N−1) → one vision call ("which numbered tiles contain X?") → cua click tiles →
   cua click VERIFY → screenshot (green check?) → CDP read the page's primary
   button rect ("Next"/"Continue"/"Submit") → cua click it.
 - "Verification challenge expired. Check the checkbox again." → click the

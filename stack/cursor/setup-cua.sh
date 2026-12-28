@@ -55,7 +55,19 @@ if [ "$MODE" = stop ]; then
   exit 0
 fi
 
-if ! command -v cua-driver >/dev/null 2>&1 || [ "$MODE" = update ]; then
+# Install when missing, on --update, or when the installed version is not the
+# pinned CUA_VERSION (so exporting a different CUA_DRIVER_RS_VERSION takes effect).
+NEED_INSTALL=0
+if [ "$MODE" = update ] || ! command -v cua-driver >/dev/null 2>&1; then
+  NEED_INSTALL=1
+else
+  INSTALLED_VERSION="$(cua-driver --version 2>/dev/null | head -1 | awk '{print $NF}')"
+  if [ "$INSTALLED_VERSION" != "$CUA_VERSION" ]; then
+    echo "==> cua-driver $INSTALLED_VERSION installed, want $CUA_VERSION"
+    NEED_INSTALL=1
+  fi
+fi
+if [ "$NEED_INSTALL" = 1 ]; then
   echo "==> installing cua-driver (official installer)"
   TMP_INSTALL="$(mktemp "${TMPDIR:-/tmp}/cua-install.XXXXXX")"
   if ! curl -fsSL "$INSTALL_URL" -o "$TMP_INSTALL"; then
@@ -105,6 +117,11 @@ fi
 THEME="$(cd "$(dirname "$0")/../.." && pwd)/assets/brand/cursor/evil-twin.cua-theme"
 if [ -f "$THEME" ]; then
   cua-driver cursor-theme install "$THEME" >/dev/null 2>&1 || true
+  if cua-driver cursor-theme list 2>/dev/null | grep -qx 'com.midnightdev.eviltwin'; then
+    echo "Evil Twin cursor theme installed (com.midnightdev.eviltwin)"
+  else
+    echo "warning: could not install the Evil Twin cursor theme (run: cua-driver cursor-theme install \"$THEME\")" >&2
+  fi
 fi
 cua-driver config set cursor.badges verbose >/dev/null 2>&1 || true
 
