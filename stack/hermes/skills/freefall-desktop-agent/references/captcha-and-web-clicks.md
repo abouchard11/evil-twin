@@ -29,6 +29,9 @@
   button rect ("Next"/"Continue"/"Submit") → cua click it.
 - "Verification challenge expired. Check the checkbox again." → click the
   checkbox and restart at the CDP read; budget ~10 s per attempt.
+- **Cap attempts: two challenges in a row with no green check → stop and
+  report** (Freefall `(ok)` is not feedback — screenshot-verify a selected
+  tile). Looping on the checkbox burns 10+ minutes per turn.
 - Chrome CDP: `http://127.0.0.1:9223/json/list` (evil-twin-demo profile,
   `~/.hermes/profiles/ou-test/cache/evil-twin-demo/chrome-profile`).
 - Session: `cua-driver call start_session '{"session":"S","cursor_theme":{"theme_id":"com.midnightdev.eviltwin","reduced_motion":"off"},"cursor_badge":{"show_session_label":true}}'`
