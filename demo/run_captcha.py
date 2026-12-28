@@ -3,8 +3,11 @@
 
 What it does, start to finish:
   1. Finds the Chrome window showing the captcha page (or takes --pid/--window-id).
-  2. Starts a cua-driver session with the blue `cua.default` agent cursor
-     (reduced motion off), then clicks ONLY in the background — the real
+  2. Starts a cua-driver session with the installed Evil Twin cursor theme
+     (`com.midnightdev.eviltwin`, built from demo/build_cursor_theme.py; falls
+     back to env EVIL_TWIN_CURSOR_THEME). The session label is "Evil Twin" so
+     the badge chip under the cursor reads Evil Twin (needs `cua-driver config
+     set cursor.badges verbose`). Clicks are background-only — the real
      pointer never moves.
   3. Ticks "I'm not a robot" (AX press, falling back to a pixel click).
   4. If an image grid opens: reads the instruction (AX/OCR), asks a vision
@@ -44,8 +47,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CHROME_BRIDGE = ROOT / "stack" / "chrome"
 OCR_SWIFT = Path(__file__).resolve().parent / "ocr.swift"
-DEFAULT_SESSION = "evil-twin-captcha"
-CURSOR_THEME = "cua.default"
+DEFAULT_SESSION = "Evil Twin"
+CURSOR_THEME = os.environ.get("EVIL_TWIN_CURSOR_THEME", "com.midnightdev.eviltwin")
 
 INSTRUCTION_RE = re.compile(r"select (all|each)[^\n]{0,80}", re.I)
 # The success view of reCAPTCHA v2 / demo/page. Keep it specific: AX text also
@@ -102,10 +105,26 @@ class Window:
         self.keep_tmp = False
 
     def start(self, reduced_motion: str = "off"):
-        return cua("start_session", {
+        out = cua("start_session", {
             "session": self.session,
             "cursor_theme": {"theme_id": CURSOR_THEME, "reduced_motion": reduced_motion},
+            # The session label chip ("Evil Twin") under the cursor. cua-driver's
+            # global cursor.badges must be "verbose" for the chip to actually draw
+            # (see docs/HOW-IT-WORKS.md -> cursor badge).
+            "cursor_badge": {"show_session_label": True},
         })
+        # A revived session (and a fresh one after a daemon restart) ignores
+        # start_session's cursor_theme and falls back to cua.default, so select
+        # the installed Evil Twin theme explicitly too.
+        try:
+            cua("set_agent_cursor_theme", {
+                "session": self.session,
+                "theme_id": CURSOR_THEME,
+                "reduced_motion": reduced_motion,
+            })
+        except (CuaError, subprocess.TimeoutExpired):
+            pass
+        return out
 
     def end(self):
         try:
@@ -141,6 +160,20 @@ class Window:
 
     def click_xy(self, x: float, y: float, delivery_mode: str | None = None):
         mode = delivery_mode or getattr(self, "delivery_mode", "background")
+        # Move the agent cursor onto the target first: a move re-reveals the
+        # session-label chip under the cursor for ~0.5 s, so the click (and the
+        # frame right after it) shows who is acting.
+        try:
+            cua("move_cursor", {
+                "session": self.session,
+                "target": {"kind": "window", "pid": self.pid, "window_id": self.window_id},
+                "x": int(round(x)), "y": int(round(y)),
+            })
+            # Let the label chip stay up long enough to be seen (and captured);
+            # the click itself swaps the badge for delivery/target chips.
+            time.sleep(0.3)
+        except (CuaError, subprocess.TimeoutExpired):
+            pass
         return cua("click", {
             "pid": self.pid, "window_id": self.window_id, "session": self.session,
             "x": int(round(x)), "y": int(round(y)), "delivery_mode": mode,

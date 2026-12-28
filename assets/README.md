@@ -8,6 +8,10 @@ video plan):
 | `evil-twin.mp4` | 1920×1080, 30 fps, H.264 yuv420p, faststart, no audio, captions + end card |
 | `evil-twin.gif` | README embed, ≤ 14 MB |
 | `poster.png` | 1280×640 video poster / social preview |
+| `social-card.png` | 1280×640 GitHub / Open Graph social preview |
+| `brand/logo.svg` | Evil Twin mark (two cursors); `logo-512.png`, `logo-128.png`, `logo-64.png`, `favicon-32.png` |
+| `brand/cursor/` | custom cua-driver cursor theme `com.midnightdev.eviltwin`: `evil-twin-cursor.lottie` (source, built by `demo/build_cursor_theme.py`) + `evil-twin.cua-theme` |
 | `architecture.png` | rendered from the diagram in `docs/ARCHITECTURE.md` |
 
+The end card logo is added with `demo/edit.sh --logo assets/brand/logo-128.png ...`.
 Raw takes stay in `takes/` (git-ignored).

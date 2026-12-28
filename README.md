@@ -1,10 +1,16 @@
+<p align="left"><img src="assets/brand/logo.svg" width="84" height="84" alt="Evil Twin"></p>
+
 # Evil Twin
 
 **Your agent uses your Mac while you keep using it.**
 
 A second, visible cursor that works the same desktop you're typing in — and never touches your mouse.
 
-*Demo video and GIF land with the recording — see [assets/README.md](assets/README.md). In the take: left, Chrome + the blue agent cursor solving a real reCAPTCHA v2; right, a text window where the real pointer keeps typing. The pointer never moves.*
+![Evil Twin demo — the blue agent cursor solves a reCAPTCHA while the real pointer keeps typing](assets/evil-twin.gif)
+
+[60 s MP4 (1920×1080)](assets/evil-twin.mp4) · [poster](assets/poster.png) · [assets/README.md](assets/README.md)
+
+In the take: left, Chrome + the blue agent cursor solving a real reCAPTCHA v2; right, a text window where the real pointer keeps typing. The pointer never moves.
 
 ```bash
 git clone https://github.com/abouchard11/evil-twin.git && cd evil-twin && ./install.sh
@@ -91,6 +97,30 @@ Then:
    Grid tiles are read through the same-origin challenge iframe, so the google.com demo URL is the path that fully works unattended; the local `demo/page` page works for the checkbox and Submit flow (its reCAPTCHA iframe is cross-origin).
 
 Run `./install.sh --help` for the flags (`--freefall-dir`, `--brain-only`, `--no-cua`, `--with-always-ask` on v0.3.1, …).
+
+---
+
+## Use it from an agent session
+
+If an agent is told "use Evil Twin" on this Mac: **read
+[docs/AGENT-GUIDE.md](docs/AGENT-GUIDE.md) first.**
+
+- **Freefall MCP** (`freefall_observe` / `freefall_act`) sees a frame and clicks
+  inside the target app without moving the real pointer — the default for app UI
+  and typing.
+- **cua-driver** (`cua-driver call click {pid, window_id, session, x, y,
+  delivery_mode:"background"}`) takes window-screenshot pixels and is the tool
+  that actually works for web widgets: **reCAPTCHA tiles ignore Freefall
+  clicks** (and CDP `dispatchMouseEvent`). Its session cursor is the Evil Twin
+  theme (`com.midnightdev.eviltwin`, `demo/build_cursor_theme.py`).
+- Read page geometry (buttons, reCAPTCHA tiles via the `api2/bframe` frame,
+  `#recaptcha-verify-button`) over Chrome CDP on `127.0.0.1:9223`; click with
+  cua-driver. The full step-by-step captcha recipe (checkbox → tiles → VERIFY →
+  Next, with the bframe→window offset and expiry pitfalls) is in
+  `docs/AGENT-GUIDE.md`.
+
+The same recipe ships as the Hermes skill
+`freefall-desktop-agent` → `references/captcha-and-web-clicks.md`.
 
 ---
 

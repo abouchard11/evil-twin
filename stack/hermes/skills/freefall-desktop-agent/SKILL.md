@@ -1,18 +1,20 @@
 ---
 name: freefall-desktop-agent
-description: Use when auditing, driving or debugging Freefall.
+description: Use when Alex says Evil Twin or Mac desktop work comes up.
 version: 1.0.0
 author: Hermes Agent
 license: MIT
 metadata:
   hermes:
-    tags: [freefall, macos, desktop-control, mcp, audit]
+    tags: [freefall, evil-twin, macos, desktop-control, cursor, mcp, audit]
     related_skills: [mac-screen-control, hermes-agent]
 ---
 
 # Freefall (local Mac desktop agent)
 
 ## When to Use
+
+Alex calls this stack **Evil Twin** (Freefall brain + app, cua-driver's visible agent cursor — our `com.midnightdev.eviltwin` theme — and the Hermes MCP entry). If he says "use Evil Twin" for a browser/desktop job, this is the skill: `freefall_observe` / `freefall_act`, and cua-driver background clicks for web widgets (reCAPTCHA tiles ignore Freefall clicks). The full captcha recipe is in `references/captcha-and-web-clicks.md` (CDP DOM for tile geometry, bframe→window offset, expiry).
 
 Use when checking whether Freefall is healthy, explaining what its states or modes mean, running or auditing tasks through its MCP tools, editing `~/.config/freefall/config.toml`, rebuilding `Freefall.app`, or reviewing local patches in `~/dev/freefall`.
 

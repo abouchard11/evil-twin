@@ -1,24 +1,24 @@
 1
-00:00:01,000 --> 00:00:05,000
+00:00:00,600 --> 00:00:04,800
 Your agent uses your Mac while you keep using it.
 
 2
-00:00:05,500 --> 00:00:11,000
+00:00:05,000 --> 00:00:10,500
 Left: Chrome. A blue cursor is the agent.
 Right: the real pointer, typing. It never moves.
 
 3
-00:00:11,500 --> 00:00:17,000
-It ticks “I’m not a robot” — a background click, posted to the target app.
+00:00:10,800 --> 00:00:17,500
+It reads the grid, picks the matching tiles, clicks VERIFY — then ticks the box and submits.
 
 4
-00:00:20,000 --> 00:00:28,000
-Image grid: it reads the instruction, picks the matching tiles, clicks VERIFY.
+00:00:18,500 --> 00:00:25,000
+“Verification Success... Hooray!”
 
 5
-00:00:40,000 --> 00:00:48,000
-Submit → “Verification Success... Hooray!”
+00:00:26,000 --> 00:00:38,000
+Real pointer delta: 0 px. The mouse never left the text window.
 
 6
-00:00:50,000 --> 00:00:58,000
-Real pointer delta: 0 px. The mouse never left the text window.
+00:00:39,000 --> 00:00:55,000
+Everything on the right was typed live — while the agent worked on the left.
