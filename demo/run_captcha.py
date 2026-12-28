@@ -313,9 +313,10 @@ def cdp_eval(js: str, port: int, url_hint: str = "", timeout: int = 25) -> str |
     pages = [t for t in cdp_targets(port)
              if t.get("type") == "page" and t.get("webSocketDebuggerUrl")]
     if _CDP_TARGET_ID:
-        pinned = [t for t in pages if t.get("id") == _CDP_TARGET_ID]
-        if pinned:
-            pages = pinned
+        pages = [t for t in pages if t.get("id") == _CDP_TARGET_ID]
+        if not pages:
+            log("pinned CDP target is gone; not falling back to another tab")
+            return None
     matching = [t for t in pages if _url_matches(t.get("url", ""), url_hint)]
     if not matching:
         return None
@@ -776,7 +777,7 @@ def run(args) -> int:
         if args.cdp_port:
             # CDP: ask the running demo Chrome for a new tab (PUT is required by
             # Chrome). Quote the URL so a fragment (#step2) reaches Chrome too.
-            dest = urllib.parse.quote(args.open, safe=":/?&=%")
+            dest = urllib.parse.quote(args.open, safe=":/")
             url = f"http://127.0.0.1:{args.cdp_port}/json/new?{dest}"
             try:
                 req = urllib.request.Request(url, method="PUT")
