@@ -93,7 +93,17 @@ if [ "$ready" != 1 ]; then
   exit 1
 fi
 
+# Install the Evil Twin cursor theme (the pointer is the logo) and let the
+# session-label chip ("Evil Twin") draw at all — both are needed for the
+# branded cursor; skip quietly when the artifacts are not next to this script.
+THEME="$(cd "$(dirname "$0")/../.." && pwd)/assets/brand/cursor/evil-twin.cua-theme"
+if [ -f "$THEME" ]; then
+  cua-driver cursor-theme install "$THEME" >/dev/null 2>&1 || true
+fi
+cua-driver config set cursor.badges verbose >/dev/null 2>&1 || true
+
 status
 echo
-echo "Agent cursor: off until a session sets it; blue_click.py sets cua.default on every session."
+echo "Agent cursor: off until a session sets it; blue_click.py sets cua.default, run_captcha.py sets"
+echo "com.midnightdev.eviltwin (the Evil Twin theme installed above)."
 echo "Hermes users: make sure computer_use.no_overlay is false in your profile config."
