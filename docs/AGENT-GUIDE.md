@@ -10,7 +10,7 @@ Read this before reaching for CDP `Input.dispatchMouseEvent` or
 | Piece | What it gives you |
 |---|---|
 | **Freefall MCP** (`freefall_observe`, `freefall_act`, `freefall_run_task`, …) | Sees a screen frame and clicks/types **inside the target app** without moving the real pointer. Best for app UI (AX presses), typing, tasks. |
-| **cua-driver CLI** (`~/.hermes/tools/cua-driver-0.82.1-darwin-arm64/CuaDriver.app/Contents/MacOS/cua-driver`, in `PATH` as `cua-driver`) | Window screenshots, AX element clicks, **background clicks at window-screenshot pixel coordinates**, and the visible "Evil Twin" agent cursor (`com.midnightdev.eviltwin` theme). The one that works on web widgets (reCAPTCHA tiles). |
+| **cua-driver CLI** (`cua-driver`, on `PATH` after `stack/cursor/setup-cua.sh`; tested with 0.82.1) | Window screenshots, AX element clicks, **background clicks at window-screenshot pixel coordinates**, and the visible "Evil Twin" agent cursor (`com.midnightdev.eviltwin` theme). The one that works on web widgets (reCAPTCHA tiles). |
 | **Chrome with CDP** (`http://127.0.0.1:9223/json/list`) | Reading page state / DOM geometry (frames, buttons, tiles). Not for clicking — CDP synthetic clicks are ignored by reCAPTCHA. |
 
 The demo Chrome ("evil-twin-demo" profile) is launched with
@@ -30,7 +30,7 @@ The demo Chrome ("evil-twin-demo" profile) is launched with
 ## cua-driver: the call shapes
 
 ```bash
-CUA=~/.hermes/tools/cua-driver-0.82.1-darwin-arm64/CuaDriver.app/Contents/MacOS/cua-driver
+CUA="$(command -v cua-driver)" || { echo "cua-driver not on PATH — run stack/cursor/setup-cua.sh"; exit 1; }
 S=EvilTwin-IG
 
 # 1. session (theme swatch + label chip)
@@ -72,8 +72,12 @@ steps.** Every extra vision round-trip risks "Verification challenge expired".
    import json, urllib.request
    from websockets.sync.client import connect
 
+   TARGET = "instagram.com"   # URL fragment of the tab you are solving (or use its target id)
    tabs = json.load(urllib.request.urlopen("http://127.0.0.1:9223/json/list"))
-   tab = [t for t in tabs if t["type"] == "page" and "instagram.com" in t["url"]][0]
+   pages = [t for t in tabs if t["type"] == "page" and TARGET in t["url"]]
+   if not pages:
+       raise SystemExit(f"no Chrome tab matches {TARGET!r} — pass the page URL/ID you mean")
+   tab = pages[0]
    ws = connect(tab["webSocketDebuggerUrl"], max_size=50 << 20)
    # helper: send(method, params, session) → result; attach(tid) → sessionId
    bf = [t for t in send("Target.getTargets")["targetInfos"]
@@ -96,9 +100,12 @@ steps.** Every extra vision round-trip risks "Verification challenge expired".
    screenshot at one computed tile rect and look at it — if it isn't a photo
    tile, adjust the offset before clicking.
 4. **Screenshot → contact sheet → one vision call.** `get_window_state` with
-   `screenshot_out_file=/tmp/shot.png`, cut the 9 tile rects into one 3×3
-   contact sheet numbered 0–8 (row-major) and ask a vision model "which
-   numbered tiles contain <X>? numbers only".
+   `screenshot_out_file=/tmp/shot.png`, cut **every** tile rect the geometry
+   returned into one contact sheet (9 tiles → 3×3, 16 tiles → 4×4; derive the
+   grid from `len(tiles)`), number them row-major `0 … len(tiles)-1`, and ask a
+   vision model "which numbered tiles contain <X>? numbers only". (Labels on
+   the sheet may shift tiles slightly — map the chosen indices back to the
+   returned rect order.)
 5. **Click the matching tiles, then VERIFY**, all with cua-driver `click`
    `delivery_mode: "background"`, 0.3 s apart. Wait ~2.5 s and screenshot:
    green check = solved.
@@ -116,6 +123,10 @@ tiles 1, 3, 8 (0-based); then VERIFY and `Next` at window `(473, 785)` →
 
 - **Freefall `click X Y` on a reCAPTCHA tile reports `(ok)` and nothing
   changes.** Use cua-driver. (The checkbox sometimes reacts to Freefall.)
+- **cua-driver clicks are not gated by Freefall.** They act immediately —
+  Freefall being in dry-run does not stop them. Use Freefall when you want its
+  safety gate to decide; use cua-driver directly for web widgets where
+  Freefall's click doesn't register.
 - **CDP `Input.dispatchMouseEvent` also misses the tiles.** CDP is for reading.
 - **`get_window_state` screenshot sizes**: 960×1042 (window incl. toolbar) vs
   Codex's 960×955 viewport screenshot — the 87 px difference is the tab strip.
