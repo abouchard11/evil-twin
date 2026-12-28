@@ -10,6 +10,7 @@
 #
 # --start/--end trim the take (seconds). --speed retimes the clip (e.g. 1.5).
 # --srt burns styled captions (libass). --endcard appends a dark card with text.
+# --logo LOGO.png puts the Evil Twin mark above the end card text.
 # --ffmpeg PATH picks an ffmpeg binary (captions/endcard need libass/libfreetype).
 set -eu
 
@@ -20,6 +21,7 @@ POSTER="assets/poster.png"
 SRT=""
 ENDCARD=""
 ENDCARD_SECONDS=5
+LOGO=""
 START=""
 END=""
 SPEED=1
@@ -39,6 +41,7 @@ while [ $# -gt 0 ]; do
     --srt) SRT="$2"; shift 2 ;;
     --endcard) ENDCARD="$2"; shift 2 ;;
     --endcard-seconds) ENDCARD_SECONDS="$2"; shift 2 ;;
+    --logo) LOGO="$2"; shift 2 ;;
     --start) START="$2"; shift 2 ;;
     --end) END="$2"; shift 2 ;;
     --speed) SPEED="$2"; shift 2 ;;
@@ -47,7 +50,7 @@ while [ $# -gt 0 ]; do
     --no-gif) MAKE_GIF=0; shift ;;
     --no-poster) MAKE_POSTER=0; shift ;;
     --ffmpeg) FFMPEG="$2"; shift 2 ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -86,11 +89,20 @@ fi
 # ---------------------------------------------------------------- 3. end card
 if [ -n "$ENDCARD" ]; then
   ESC=$(printf '%s' "$ENDCARD" | sed "s/:/\\\\:/g; s/'/\\\\'/g")
-  "$FFMPEG" -hide_banner -loglevel warning -y \
-    -f lavfi -i "color=c=0x0B1220:s=1920x1080:r=30:d=$ENDCARD_SECONDS" \
-    -vf "drawtext=font='$FONT':text='$ESC':fontcolor=white:fontsize=64:x=(w-text_w)/2:y=(h-text_h)/2-30,\
-drawtext=font='$FONT':text='Hermes · Freefall · cua-driver · MIT':fontcolor=0x9FB0C8:fontsize=32:x=(w-text_w)/2:y=(h-text_h)/2+70:enable='gte(t,0.6)'" \
-    -c:v libx264 -preset fast -crf 16 -pix_fmt yuv420p "$TMP/endcard.mp4"
+  TEXT="drawtext=font='$FONT':text='$ESC':fontcolor=white:fontsize=64:x=(w-text_w)/2:y=(h-text_h)/2-30,\
+drawtext=font='$FONT':text='Hermes · Freefall · cua-driver · MIT':fontcolor=0x9FB0C8:fontsize=32:x=(w-text_w)/2:y=(h-text_h)/2+70:enable='gte(t,0.6)'"
+  if [ -n "$LOGO" ]; then
+    "$FFMPEG" -hide_banner -loglevel warning -y \
+      -f lavfi -i "color=c=0x0B1220:s=1920x1080:r=30:d=$ENDCARD_SECONDS" \
+      -loop 1 -framerate 30 -t "$ENDCARD_SECONDS" -i "$LOGO" \
+      -filter_complex "[1:v]scale=170:-1[lg];[0:v][lg]overlay=x=(W-w)/2:y=250:shortest=1[bg];[bg]$TEXT" \
+      -c:v libx264 -preset fast -crf 16 -pix_fmt yuv420p "$TMP/endcard.mp4"
+  else
+    "$FFMPEG" -hide_banner -loglevel warning -y \
+      -f lavfi -i "color=c=0x0B1220:s=1920x1080:r=30:d=$ENDCARD_SECONDS" \
+      -vf "$TEXT" \
+      -c:v libx264 -preset fast -crf 16 -pix_fmt yuv420p "$TMP/endcard.mp4"
+  fi
   printf "file '%s'\nfile '%s'\n" "$TMP/subbed.mp4" "$TMP/endcard.mp4" > "$TMP/list.txt"
   "$FFMPEG" -hide_banner -loglevel warning -y -f concat -safe 0 -i "$TMP/list.txt" \
     -c:v libx264 -preset fast -crf 16 -pix_fmt yuv420p -an "$TMP/final.mp4"
