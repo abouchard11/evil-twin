@@ -12,6 +12,12 @@
 set -eu
 
 INSTALL_URL="https://cua.ai/driver/install.sh"
+# Pin the cua-driver release the demo was built and tested with. The installer
+# honours CUA_DRIVER_RS_VERSION (a trycua/cua release tag, cua-driver-rs-v<ver>);
+# without it you get whatever is latest and a future change to the click/theme
+# API could break run_captcha.py silently. Override by exporting
+# CUA_DRIVER_RS_VERSION yourself.
+CUA_VERSION="${CUA_DRIVER_RS_VERSION:-0.82.1}"
 LOG="$HOME/Library/Logs/cua-driver.log"
 MODE="start"
 
@@ -57,7 +63,7 @@ if ! command -v cua-driver >/dev/null 2>&1 || [ "$MODE" = update ]; then
     echo "error: could not download $INSTALL_URL" >&2
     exit 1
   fi
-  if ! bash "$TMP_INSTALL"; then
+  if ! CUA_DRIVER_RS_VERSION="$CUA_VERSION" bash "$TMP_INSTALL"; then
     rm -f "$TMP_INSTALL"
     echo "error: cua-driver installer failed" >&2
     exit 1

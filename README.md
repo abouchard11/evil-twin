@@ -48,7 +48,7 @@ Bring your own model. The demo uses a planner (DeepSeek 4.1 Flash via OpenUncens
 
 **Requirements:** macOS 14+ (Apple Silicon or Intel), Xcode Command Line Tools (Swift 6), Python 3.11+ or `uv`, `git`. Permissions: Screen Recording, Accessibility, Input Monitoring (the installer tells you what's missing).
 
-**Versions it was built and tested with:** Freefall **v0.2.0** (the installer checks that tag out, so upstream releases don't move it) and cua-driver **0.82.1** (the `cua.ai` installer fetches the latest — if a future cua-driver changes the click/theme API, pin 0.82.1).
+**Versions it was built and tested with:** Freefall **v0.2.0** (the installer checks that tag out, so upstream releases don't move it) and cua-driver **0.82.1** (`stack/cursor/setup-cua.sh` pins it with `CUA_DRIVER_RS_VERSION=0.82.1`; export a different value to move it).
 
 ```bash
 git clone https://github.com/abouchard11/evil-twin.git
