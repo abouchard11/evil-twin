@@ -37,6 +37,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -124,10 +125,9 @@ class Window:
             "pid": self.pid, "window_id": self.window_id, "session": self.session,
             "include_screenshot": True, "screenshot_out_file": str(path),
             "max_elements": 4000,
-            # The session ceiling caps the PNG (~1568 px long edge), so Retina
-            # windows come back downscaled; PixelMap derives the true px/point
-            # scale from screenshot_width / window width.
-            "max_dimension": 3000,
+            # The PNG is capped (~1568 px long edge), so Retina windows come back
+            # downscaled; PixelMap derives the true px/point scale from
+            # screenshot_width / window width.
         }
         snap = cua("get_window_state", params)
         if isinstance(snap, dict) and snap.get("code"):
@@ -139,18 +139,20 @@ class Window:
             pass
         return snap
 
-    def click_xy(self, x: float, y: float, delivery_mode: str = "background"):
+    def click_xy(self, x: float, y: float, delivery_mode: str | None = None):
+        mode = delivery_mode or getattr(self, "delivery_mode", "background")
         return cua("click", {
             "pid": self.pid, "window_id": self.window_id, "session": self.session,
-            "x": int(round(x)), "y": int(round(y)), "delivery_mode": delivery_mode,
+            "x": int(round(x)), "y": int(round(y)), "delivery_mode": mode,
         })
 
-    def click_element(self, element: dict, delivery_mode: str = "background"):
+    def click_element(self, element: dict, delivery_mode: str | None = None):
+        mode = delivery_mode or getattr(self, "delivery_mode", "background")
         snap = self.snapshot or self.read()
         return cua("click", {
             "pid": self.pid, "window_id": self.window_id, "session": self.session,
             "element_index": element["element_index"], "snapshot_id": snap["snapshot_id"],
-            "delivery_mode": delivery_mode,
+            "delivery_mode": mode,
         })
 
 
@@ -252,9 +254,91 @@ def chrome_tabs(timeout: int = 20) -> list[tuple[str, str, str]]:
     return rows
 
 
+def _url_matches(url: str, hint: str) -> bool:
+    if not hint:
+        return True
+    if "|" in hint:
+        alts = [a for a in hint.split("|") if a]
+        rx = re.compile("|".join(re.escape(a) for a in alts), re.I)
+        return bool(rx.search(url))
+    return hint.lower() in url.lower()
+
+
+def cdp_targets(port: int) -> list[dict]:
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=5) as resp:
+            return json.loads(resp.read())
+    except (OSError, ValueError):
+        return []
+
+
+# Set when this run opens a tab over CDP (--open) so later evaluations stay on
+# that target instead of picking the first URL match again.
+_CDP_TARGET_ID: str | None = None
+# Left edge (screen x) of the window being captured and clicked; used to prefer
+# the CDP page that lives in that window when several tabs match the URL hint.
+_CDP_WINDOW_X: float | None = None
+
+
+def _cdp_eval_ws(ws_url: str, js: str, timeout: int) -> str | None:
+    """One Runtime.evaluate round-trip on a CDP websocket. Needs `websockets`."""
+    try:
+        from websockets.sync.client import connect
+    except ImportError:
+        log("python package 'websockets' is missing; cannot use --cdp-port")
+        return None
+    try:
+        with connect(ws_url, open_timeout=timeout,
+                     max_size=16 * 1024 * 1024) as ws:
+            ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate",
+                                "params": {"expression": js, "returnByValue": True,
+                                           "awaitPromise": True}}))
+            while True:
+                msg = json.loads(ws.recv(timeout=timeout))
+                if msg.get("id") == 1:
+                    break
+    except Exception as exc:  # connection/timeout errors are non-fatal for the caller
+        log(f"cdp eval failed: {type(exc).__name__}")
+        return None
+    if "exceptionDetails" in (msg.get("result") or {}):
+        return None
+    value = ((msg.get("result") or {}).get("result") or {}).get("value")
+    if value is None:
+        return None
+    return value if isinstance(value, str) else json.dumps(value)
+
+
+def cdp_eval(js: str, port: int, url_hint: str = "", timeout: int = 25) -> str | None:
+    """Evaluate JS in the matching Inspector page target over CDP."""
+    pages = [t for t in cdp_targets(port)
+             if t.get("type") == "page" and t.get("webSocketDebuggerUrl")]
+    if _CDP_TARGET_ID:
+        pages = [t for t in pages if t.get("id") == _CDP_TARGET_ID]
+        if not pages:
+            log("pinned CDP target is gone; not falling back to another tab")
+            return None
+    matching = [t for t in pages if _url_matches(t.get("url", ""), url_hint)]
+    if not matching:
+        return None
+    if _CDP_WINDOW_X is not None and len(matching) > 1:
+        probe = "JSON.stringify({x: window.screenX + (window.outerWidth - window.innerWidth)})"
+        for t in matching:
+            raw = _cdp_eval_ws(t["webSocketDebuggerUrl"], probe, timeout)
+            try:
+                if raw and abs(float(json.loads(raw)["x"]) - _CDP_WINDOW_X) <= 2:
+                    matching = [t]
+                    break
+            except (ValueError, KeyError, TypeError):
+                continue
+    return _cdp_eval_ws(matching[0]["webSocketDebuggerUrl"], js, timeout)
+
+
 def chrome_eval(js: str, url_hint: str = "", timeout: int = 20,
-                tab: tuple[str, str] | None = None) -> str | None:
-    """Run JS in the matching Chrome tab through stack/chrome/run.sh. None if unavailable."""
+                tab: tuple[str, str] | None = None,
+                cdp_port: int | None = None) -> str | None:
+    """Run JS in the matching Chrome tab (CDP when --cdp-port is set, else the JXA bridge)."""
+    if cdp_port:
+        return cdp_eval(js, cdp_port, url_hint=url_hint, timeout=timeout)
     run = CHROME_BRIDGE / "run.sh"
     if not run.exists():
         return None
@@ -350,8 +434,9 @@ JSON.stringify((() => {
 """
 
 
-def dom_geometry(url_hint: str = "", tab: tuple[str, str] | None = None) -> dict | None:
-    raw = chrome_eval(DOM_GEOMETRY_JS, url_hint=url_hint, tab=tab)
+def dom_geometry(url_hint: str = "", tab: tuple[str, str] | None = None,
+                 cdp_port: int | None = None) -> dict | None:
+    raw = chrome_eval(DOM_GEOMETRY_JS, url_hint=url_hint, tab=tab, cdp_port=cdp_port)
     if not raw:
         return None
     try:
@@ -382,6 +467,15 @@ class PixelMap:
         self.bw = float(b.get("w", b.get("width", 0)))
         self.bh = float(b.get("h", b.get("height", 0)))
         scale = float(snap.get("screenshot_scale") or 1.0)
+        # Exact frame: the PNG is the window frame scaled by the reported capture
+        # scale, with no shadow margin. Decide this BEFORE the downscale
+        # normalization below, which would otherwise turn a shadowed PNG's
+        # padding into 0 and make it look exact.
+        self.exact_frame = bool(
+            self.width and self.bw and self.height and self.bh
+            and abs(self.width - self.bw * scale) <= 2
+            and abs(self.height - self.bh * scale) <= 2
+        )
         # If the capture was downscaled, the PNG's own size wins over the
         # reported capture scale (clicks are in PNG pixels).
         if self.width and self.bw and abs(self.width - self.bw * scale) > 2:
@@ -408,10 +502,21 @@ def norm_words(text: str) -> list[str]:
     return re.findall(r"[a-z0-9]+", text.lower())
 
 
-def calibrate_map(win: Window, snap: dict, dom: dict) -> PixelMap:
+def calibrate_map(win: Window, snap: dict, dom: dict, zero_pad: bool = False) -> PixelMap:
+    """Pixel map: window PNG pixel -> screen point.
+
+    A window capture is the same size as the window frame, so pixel = screen -
+    window origin and PixelMap's own padding is 0. Only when the PNG carries a
+    shadow margin (size != frame * scale) do we calibrate against the
+    instruction text, which is anchored from OCR to the DOM rect.
+    """
     pm = PixelMap(win, snap)
     instr = dom.get("instruction")
     png = snap.get("_png")
+    if zero_pad or pm.exact_frame:
+        pm.pad_x = pm.pad_y = 0.0
+        log(f"pixel map (exact frame, no shadow pad): {pm}")
+        return pm
     if instr and png and Path(png).exists():
         dom_words = norm_words(dom.get("instructionText") or "")
         if dom_words:
@@ -438,12 +543,18 @@ def classify_tiles_openai(png: str, instruction: str, n: int) -> list[int]:
         raise SystemExit("grid challenge needs EVIL_TWIN_VISION_API_KEY (or pass --cells 1,2,3 --classifier manual)")
     base = (os.environ.get("EVIL_TWIN_VISION_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
     model = os.environ.get("EVIL_TWIN_VISION_MODEL") or "gpt-4.1-mini"
+    try:
+        max_tokens = int(os.environ.get("EVIL_TWIN_VISION_MAX_TOKENS") or "1200")
+    except ValueError:
+        max_tokens = 1200
     data = base64.b64encode(Path(png).read_bytes()).decode()
+    side = int(round(math.sqrt(n)))
+    # Avoid the words reCAPTCHA/captcha: some models refuse the challenge on sight.
     prompt = (
-        f"This is a reCAPTCHA v2 image challenge with a {int(math.sqrt(n))}x{int(math.sqrt(n))} grid of tiles. "
-        f'Instruction: "{instruction}". Number the tiles 1..{n} in reading order (left to right, top to bottom). '
-        "Reply with ONLY JSON: {\"cells\": [..]} listing the numbers of every tile that matches the instruction. "
-        "If none match, use []."
+        f"This image is a {side}x{side} grid of photos, numbered 1..{n} in reading order "
+        f"(left to right, top to bottom). Task: \"{' '.join(instruction.split())}\". "
+        f"Reply with ONLY JSON: {{\"cells\": [..]}} listing every tile number that matches the task. "
+        "Use [] if none match."
     )
     body = {
         "model": model,
@@ -455,20 +566,37 @@ def classify_tiles_openai(png: str, instruction: str, n: int) -> list[int]:
             ],
         }],
         "temperature": 0,
-        "max_tokens": 60,
+        "max_tokens": max_tokens,
     }
     req = urllib.request.Request(
         f"{base}/chat/completions", data=json.dumps(body).encode(),
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(req, timeout=90) as resp:
+    with urllib.request.urlopen(req, timeout=120) as resp:
         payload = json.loads(resp.read())
-    text = payload["choices"][0]["message"]["content"]
+    text = payload["choices"][0]["message"].get("content") or ""
     m = re.search(r"\{.*\}", text, re.S)
     if not m:
-        raise SystemExit(f"vision model returned no JSON: {text[:200]!r}")
-    cells = json.loads(m.group(0)).get("cells", [])
-    return [int(c) for c in cells if 1 <= int(c) <= n]
+        log(f"vision model returned no JSON: {text[:200]!r}")
+        return []
+    try:
+        parsed = json.loads(m.group(0))
+    except json.JSONDecodeError:
+        log(f"vision model returned bad JSON: {text[:200]!r}")
+        return []
+    cells = parsed.get("cells")
+    if not isinstance(cells, list):
+        log(f"vision model refused or answered oddly: {text[:200]!r}")
+        return []
+    picked = []
+    for c in cells:
+        try:
+            value = int(c)
+        except (TypeError, ValueError):
+            continue
+        if 1 <= value <= n:
+            picked.append(value)
+    return picked
 
 
 # --------------------------------------------------------------------------- captcha state machine
@@ -517,6 +645,9 @@ def click_checkbox(win: Window, snap: dict, png: str) -> bool:
     if boxes:
         b = boxes[0]
         x, y = b["x"] - b["h"] * 0.9, b["cy"]
+        if getattr(win, "delivery_mode", "background") == "foreground":
+            pm = PixelMap(win, snap)
+            x, y = x - pm.pad_x, y - pm.pad_y
         log(f"clicking checkbox by pixel near {x:.0f},{y:.0f}")
         win.click_xy(x, y)
         return True
@@ -525,7 +656,8 @@ def click_checkbox(win: Window, snap: dict, png: str) -> bool:
 
 
 def solve_grid(win: Window, snap: dict, png: str, args) -> bool:
-    dom = dom_geometry(args.url_hint, getattr(args, "tab_binding", None)) if args.use_chrome_js else None
+    dom = dom_geometry(args.url_hint, getattr(args, "tab_binding", None),
+                       getattr(args, "cdp_port", 0) or None) if args.use_chrome_js else None
     if not dom or not dom.get("tiles"):
         log("no DOM geometry (Chrome JS bridge unavailable?) — cannot locate tiles reliably")
         return False
@@ -537,18 +669,48 @@ def solve_grid(win: Window, snap: dict, png: str, args) -> bool:
         instruction = m.group(0) if m else ""
     log(f"grid: {n} tiles, instruction={instruction!r}")
 
+    foreground = getattr(args, "click_mode", "background") == "foreground"
+    pm = calibrate_map(win, snap, dom, zero_pad=foreground)
+    # The crop addresses the screenshot PNG, so it must keep the shadow pad even
+    # when clicks are delivered foreground.
+    shot_pm = calibrate_map(win, snap, dom) if foreground else pm
+    # Send only the challenge panel to the classifier, not the whole window.
+    panel_png = png
+    try:
+        from PIL import Image
+        sx, sy = dom["viewport"]["sx"], dom["viewport"]["sy"]
+        xs, ys = [], []
+        for r in tiles + [dom.get("instruction"), dom.get("verify")]:
+            if not r:
+                continue
+            for (dx, dy) in ((0, 0), (r["w"], r["h"])):
+                px, py = shot_pm.to_px(sx + r["x"] + dx, sy + r["y"] + dy)
+                xs.append(px)
+                ys.append(py)
+        w_px = int(snap.get("screenshot_width") or 0) or None
+        h_px = int(snap.get("screenshot_height") or 0) or None
+        left, top = max(0, int(min(xs)) - 10), max(0, int(min(ys)) - 10)
+        right = min(int(max(xs)) + 10, w_px) if w_px else int(max(xs)) + 10
+        bottom = min(int(max(ys)) + 10, h_px) if h_px else int(max(ys)) + 10
+        if right - left > 80 and bottom - top > 80:
+            crop_path = str(Path(png).with_name("challenge-crop.png"))
+            Image.open(png).crop((left, top, right, bottom)).save(crop_path)
+            panel_png = crop_path
+            log(f"classifier image: challenge panel crop {right-left}x{bottom-top} at ({left},{top})")
+    except Exception as exc:  # PIL missing or crop impossible: fall back to the full window
+        log(f"panel crop skipped ({type(exc).__name__}); sending the full window to the classifier")
+
     if args.cells:
         cells = [int(c) for c in args.cells.split(",") if c.strip()]
     elif args.classifier == "manual":
         raise SystemExit("--classifier manual needs --cells 1,2,3 (no vision provider call is made)")
     else:
-        cells = classify_tiles_openai(png, instruction, n)
+        cells = classify_tiles_openai(panel_png, instruction, n)
     log(f"tiles to click: {cells}")
     if not cells:
         log("classifier returned no matching tiles; refreshing challenge instead of guessing")
         return False
 
-    pm = calibrate_map(win, snap, dom)
     for cell in cells:
         if not 1 <= cell <= n:
             continue
@@ -599,7 +761,8 @@ def is_success(win: Window, snap: dict, png: str, args) -> bool:
         return True
     if args.use_chrome_js:
         js = "JSON.stringify({ok: /verification\\s+success/i.test(document.body.innerText)})"
-        raw = chrome_eval(js, url_hint=args.url_hint, tab=getattr(args, "tab_binding", None))
+        raw = chrome_eval(js, url_hint=args.url_hint, tab=getattr(args, "tab_binding", None),
+                          cdp_port=getattr(args, "cdp_port", 0) or None)
         if raw and '"ok":true' in raw.lower().replace(" ", ""):
             return True
     if png and Path(png).exists() and SUCCESS_RE.search(ocr_text(png)):
@@ -608,23 +771,42 @@ def is_success(win: Window, snap: dict, png: str, args) -> bool:
 
 
 def run(args) -> int:
+    global _CDP_TARGET_ID, _CDP_WINDOW_X
     args.tab_binding = None
     if args.open:
-        before = chrome_tabs()
-        log(f"opening {args.open}")
-        subprocess.run(["open", "-a", "Google Chrome", args.open], check=False)
-        time.sleep(3)
-        # Bind the JS bridge to the tab this run just opened, not an older tab
-        # that happens to match the URL hint.
-        seen = {(w, t) for w, t, _ in before}
-        for w, t, url in chrome_tabs():
-            if (w, t) not in seen and args.url_hint.split("|")[0].lower() in url.lower():
-                args.tab_binding = (w, t)
-                log(f"Chrome tab for this run: window={w} tab={t} url={url}")
-                break
+        if args.cdp_port:
+            # CDP: ask the running demo Chrome for a new tab (PUT is required by
+            # Chrome). Quote the URL so a fragment (#step2) reaches Chrome too.
+            dest = urllib.parse.quote(args.open, safe=":/")
+            url = f"http://127.0.0.1:{args.cdp_port}/json/new?{dest}"
+            try:
+                req = urllib.request.Request(url, method="PUT")
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    tgt = json.loads(resp.read())
+                _CDP_TARGET_ID = tgt.get("id") or None
+                log(f"opened {args.open} in tab {str(tgt.get('id', ''))[:8]}")
+            except (OSError, ValueError) as exc:
+                log(f"could not open the tab over CDP: {exc}")
+            time.sleep(3)
+        else:
+            before = chrome_tabs()
+            log(f"opening {args.open}")
+            subprocess.run(["open", "-a", "Google Chrome", args.open], check=False)
+            time.sleep(3)
+            # Bind the JS bridge to the tab this run just opened, not an older tab
+            # that happens to match the URL hint.
+            seen = {(w, t) for w, t, _ in before}
+            for w, t, url in chrome_tabs():
+                if (w, t) not in seen and args.url_hint.split("|")[0].lower() in url.lower():
+                    args.tab_binding = (w, t)
+                    log(f"Chrome tab for this run: window={w} tab={t} url={url}")
+                    break
 
     win = find_window(args.title_regex, pid=args.pid, window_id=args.window_id)
+    if args.cdp_port and win.bounds.get("x") is not None:
+        _CDP_WINDOW_X = float(win.bounds["x"])
     win.keep_tmp = args.keep_screenshots or args.dry_run
+    win.delivery_mode = args.click_mode
     pointer_before = pointer_pos()
     try:
         win.start(args.reduced_motion)
@@ -676,7 +858,8 @@ def run(args) -> int:
                 ok = solve_grid(win, snap, png, args)
                 if not ok:
                     # refresh challenge
-                    dom = dom_geometry(args.url_hint) if args.use_chrome_js else None
+                    dom = dom_geometry(args.url_hint, getattr(args, "tab_binding", None),
+                                       getattr(args, "cdp_port", 0) or None) if args.use_chrome_js else None
                     if dom and dom.get("verify"):
                         click_submit_refresh(win, snap, dom, args)
                     time.sleep(args.step_pause)
@@ -717,24 +900,48 @@ def report_pointer(before: tuple[float, float] | None, args) -> float | None:
 
 def click_submit_refresh(win: Window, snap: dict, dom: dict, args):
     """Ask reCAPTCHA for a new challenge (refresh button bottom-right of the panel)."""
-    js = r"""
-    JSON.stringify((() => {
-      const el = document.querySelector('#recaptcha-reload-button') || document.querySelector('.rc-imageselect-refresh');
-      if (!el) return null;
-      const r = el.getBoundingClientRect();
-      return {x: window.screenX + (window.outerWidth - window.innerWidth) + r.x + r.width/2,
-              y: window.screenY + (window.outerHeight - window.innerHeight) + r.y + r.height/2};
-    })())
-    """
-    raw = chrome_eval(js, url_hint=args.url_hint, tab=getattr(args, "tab_binding", None))
-    if not raw or raw == "null":
-        return
-    try:
-        pt = json.loads(raw)
-    except json.JSONDecodeError:
-        return
+    pt = None
+    reload_rect = dom.get("reload")
+    if reload_rect and dom.get("viewport"):
+        # DOM_GEOMETRY_JS walks same-origin iframes, where the reload button lives.
+        pt = {"x": dom["viewport"]["sx"] + reload_rect["x"] + reload_rect["w"] / 2,
+              "y": dom["viewport"]["sy"] + reload_rect["y"] + reload_rect["h"] / 2}
+    if pt is None:
+        js = r"""
+        JSON.stringify((() => {
+          const seen = [];
+          const walk = doc => {
+            const el = doc.querySelector('#recaptcha-reload-button') || doc.querySelector('.rc-imageselect-refresh');
+            if (el) {
+              const r = el.getBoundingClientRect();
+              let dx = 0, dy = 0;
+              for (const f of seen) {
+                const fr = f.getBoundingClientRect();
+                dx += fr.x; dy += fr.y;
+              }
+              return {x: window.screenX + (window.outerWidth - window.innerWidth) + dx + r.x + r.width/2,
+                      y: window.screenY + (window.outerHeight - window.innerHeight) + dy + r.y + r.height/2};
+            }
+            for (const f of doc.querySelectorAll('iframe')) {
+              let d = null;
+              try { d = f.contentDocument; } catch (e) { d = null; }
+              if (d) { seen.push(f); const got = walk(d); seen.pop(); if (got) return got; }
+            }
+            return null;
+          };
+          return walk(document);
+        })())
+        """
+        raw = chrome_eval(js, url_hint=args.url_hint, tab=getattr(args, "tab_binding", None),
+                          cdp_port=getattr(args, "cdp_port", 0) or None)
+        if raw and raw != "null":
+            try:
+                pt = json.loads(raw)
+            except json.JSONDecodeError:
+                pt = None
     if pt:
-        pm = calibrate_map(win, snap, dom)
+        pm = calibrate_map(win, snap, dom,
+                           zero_pad=(getattr(args, "click_mode", "background") == "foreground"))
         px, py = pm.to_px(pt["x"], pt["y"])
         win.click_xy(px, py)
 
@@ -751,6 +958,11 @@ def main(argv=None) -> int:
                    help="substring to pick the right Chrome tab for the JS bridge")
     p.add_argument("--session", default=DEFAULT_SESSION, help="cua-driver session label")
     p.add_argument("--reduced-motion", default="off", choices=["off", "on", "auto"])
+    p.add_argument("--click-mode", default=os.environ.get("EVIL_TWIN_CLICK_MODE", "background"),
+                   choices=["background", "foreground"],
+                   help="cua-driver click delivery for this window. 'background' posts to the pid; "
+                        "'foreground' posts a global event at the point (still leaves the pointer where it is) "
+                        "when a window ignores pid-posted clicks")
     p.add_argument("--submit-label", default=r"Submit|Create account|Verify",
                    help="regex for the form's submit button")
     p.add_argument("--cells", help="manual tile numbers (1,4,7) for the grid; skips the vision model")
@@ -762,6 +974,9 @@ def main(argv=None) -> int:
     p.add_argument("--timeout", type=float, default=110, help="overall timeout (captcha expires ~2 min)")
     p.add_argument("--no-chrome-js", dest="use_chrome_js", action="store_false",
                    help="do not use the Chrome JS bridge (AX/OCR only)")
+    p.add_argument("--cdp-port", type=int, default=int(os.environ.get("EVIL_TWIN_CDP_PORT", "0") or 0),
+                   help="Chrome remote-debugging port (CDP) to use instead of the JXA bridge — "
+                        "works with a dedicated Chrome --user-data-dir profile")
     p.add_argument("--keep-session", action="store_true", help="leave the cua-driver session running")
     p.add_argument("--keep-screenshots", action="store_true",
                    help="keep the temporary window PNGs (they are deleted at exit by default)")
