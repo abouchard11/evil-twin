@@ -123,6 +123,11 @@ tiles 1, 3, 8 (0-based); then VERIFY and `Next` at window `(473, 785)` →
 
 - **Freefall `click X Y` on a reCAPTCHA tile reports `(ok)` and nothing
   changes.** Use cua-driver. (The checkbox sometimes reacts to Freefall.)
+- **Cap your attempts.** A Freefall `(ok)` is not feedback: verify the tile
+  caught a checkmark in the screenshot, and if two challenges in a row end
+  without a green check, stop and report (or fix the click path) instead of
+  re-clicking the checkbox forever. A site that refuses desktop logins will
+  never pass, whatever the captcha does.
 - **cua-driver clicks are not gated by Freefall.** They act immediately —
   Freefall being in dry-run does not stop them. Use Freefall when you want its
   safety gate to decide; use cua-driver directly for web widgets where
