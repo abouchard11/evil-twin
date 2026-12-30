@@ -124,9 +124,14 @@ if [ -f "$THEME" ]; then
   fi
 fi
 cua-driver config set cursor.badges verbose >/dev/null 2>&1 || true
+# Reads that don't go through eviltwin_mcp.py stop early too. These are the highest values it saves.
+for limit in max_elements=2000 timeout_ms=120000; do
+  cua-driver config set "get_window_state.${limit%=*}" "${limit#*=}" >/dev/null 2>&1 ||
+    echo "warning: could not raise the driver's own limit get_window_state.${limit%=*}" >&2
+done
 
 status
 echo
-echo "Agent cursor: off until a session sets it; blue_click.py sets cua.default, run_captcha.py sets"
-echo "com.midnightdev.eviltwin (the Evil Twin theme installed above)."
+echo "Agent cursor: eviltwin_mcp.py and run_captcha.py use com.midnightdev.eviltwin (the Evil Twin theme"
+echo "installed above), blue_click.py uses cua.default."
 echo "Hermes users: make sure computer_use.no_overlay is false in your profile config."

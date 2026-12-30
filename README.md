@@ -37,7 +37,7 @@ Bring your own model. The demo uses a planner (DeepSeek 4.1 Flash via OpenUncens
 ## Why it's different
 
 - **No pointer hijack.** Background clicks are posted to the target process (`CGEvent` to pid / AX press). The real pointer stays where you left it — `demo/run_captcha.py` records `NSEvent.mouseLocation` before and after a full run and prints the delta: **0 px**.
-- **You can see the agent.** cua-driver's `cua.default` agent cursor draws an arc → loop → ripple click where the agent is working, on screen, without moving your mouse. (macOS Reduce Motion hides the animation; the setup script turns it off for the daemon.)
+- **You can see the agent.** Its Evil Twin cursor (cua-driver's agent cursor with our theme) draws an arc → loop → ripple click where the agent is working, on screen, without moving your mouse. (macOS Reduce Motion hides the animation; the setup script turns it off for the daemon.)
 - **It solves a real challenge.** Not a sandbox: a real Google reCAPTCHA v2 — checkbox → image grid → VERIFY → Submit → *"Verification Success... Hooray!"* — while a person types in another window.
 - **Reproducible.** `demo/run_captcha.py` is the whole run, scripted: find the window, read the AX tree and screenshot, click, solve the grid, assert the success text.
 - **One installer.** `./install.sh` pins Freefall v0.2.0, applies our patches, builds the app with a stable local signature, writes the config, wires the LaunchAgent, sets up cua-driver and prints the Hermes MCP snippet.
@@ -79,7 +79,7 @@ Then:
          ~/.hermes/profiles/<profile>/skills/
    ```
 
-   In `mcp.json`, replace `/Users/YOU` with your home directory (`$HOME`) — or use the exact line `./install.sh` prints at the end.
+   In `mcp.json`, replace `/Users/YOU` with your home directory (`$HOME`) and `/path/to/evil-twin` with the folder you cloned this into — or use the exact line `./install.sh` prints at the end.
 
    `stack/hermes/prompt.md` is the one-paragraph agent contract (shared-use, background, confirmations off).
 
@@ -152,7 +152,8 @@ Freefall brain  ── ws://127.0.0.1:8765 ──►  Freefall.app (companion)
   │                                                │  background CGEvent to pid
   ▼                                                ▼
 cua-driver  ── agent cursor overlay (cua.default)  Chrome / any app
-  └─ blue_click.py: read window, click by pixel or AX, never move the pointer
+  ├─ blue_click.py: read window, click by pixel or AX, never move the pointer
+  └─ eviltwin_mcp.py: the driver's tools for any agent, without its default limits
 ```
 
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · why each patch exists: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) · measured numbers: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
