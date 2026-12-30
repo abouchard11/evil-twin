@@ -159,6 +159,19 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · why each patch exists: 
 
 ---
 
+## TypeSafe (Jev) reference
+
+The second layer of Freefall's safety gate is Jev, TypeSafe's System One model (`decider = "jev"` in `stack/freefall/config.toml.example`): it judges the actions that the fixed rules leave open. Before changing the decider or its Jev version, start here:
+
+- **Worked examples:** [our fork of TypeSafe's cookbooks](https://github.com/abouchard11/typesafe-public-examples). Closest to this project: [a safety gate for tool calls](https://github.com/abouchard11/typesafe-public-examples/tree/main/integrations/langchain/safety_gate) and [guardrails for an LLM app](https://github.com/abouchard11/typesafe-public-examples/tree/main/cookbooks/llm_guardrails).
+- **Guides:** [introduction](https://docs.typesafe.ai/introduction), [how to build](https://docs.typesafe.ai/concepts/how-to-build-with-system-one), [patterns](https://docs.typesafe.ai/patterns), [known weak spots](https://docs.typesafe.ai/model-jaggedness) and [model versions](https://docs.typesafe.ai/models).
+- **For agents:** TypeSafe's [skill](https://github.com/typesafe-ai/skills) and the [index of every docs page](https://docs.typesafe.ai/llms.txt).
+- **Ideas:** [Idea Fuel](https://typesafe.ai/idea-fuel), things other people built with Jev.
+
+The fork does not update itself. `gh repo sync abouchard11/typesafe-public-examples` brings in TypeSafe's newer cookbooks.
+
+---
+
 ## Limitations (read before you file an issue)
 
 - **macOS only.** Freefall's app is macOS; its brain has Linux/Windows clients upstream. cua-driver has Linux/Windows builds, but this recipe is tested on macOS only.
