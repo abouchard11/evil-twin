@@ -18,7 +18,7 @@ jobs:
           # stack/chrome scripts are zsh (JXA bridge); shellcheck does not parse zsh.
 
       - name: Python compile
-        run: python3 -m py_compile demo/run_captcha.py stack/cursor/blue_click.py stack/freefall/freefall-brain
+        run: python3 -m py_compile demo/run_captcha.py stack/cursor/blue_click.py stack/cursor/eviltwin_mcp.py stack/cursor/check/check.py stack/freefall/freefall-brain
 
       - name: JSON parse
         run: python3 -m json.tool stack/hermes/mcp.json >/dev/null

@@ -90,6 +90,11 @@ fi
 pkill -f 'cua-driver serve' 2>/dev/null || true
 sleep 1
 
+# macOS closes the daemon when memory runs low. This stops that. It's only read at launch, so set it first.
+# Undo: defaults delete com.trycua.driver NSDisableAutomaticTermination
+defaults write com.trycua.driver NSDisableAutomaticTermination -bool YES ||
+  echo "warning: could not save the setting that stops macOS closing cua-driver when memory runs low" >&2
+
 echo "==> starting cua-driver daemon with the agent cursor animation"
 mkdir -p "$(dirname "$LOG")"
 nohup cua-driver serve --cursor-reduced-motion off >>"$LOG" 2>&1 &
@@ -124,9 +129,14 @@ if [ -f "$THEME" ]; then
   fi
 fi
 cua-driver config set cursor.badges verbose >/dev/null 2>&1 || true
+# Reads that don't go through eviltwin_mcp.py stop early too. These are the highest values it saves.
+for limit in max_elements=2000 timeout_ms=120000; do
+  cua-driver config set "get_window_state.${limit%=*}" "${limit#*=}" >/dev/null 2>&1 ||
+    echo "warning: could not raise the driver's own limit get_window_state.${limit%=*}" >&2
+done
 
 status
 echo
-echo "Agent cursor: off until a session sets it; blue_click.py sets cua.default, run_captcha.py sets"
-echo "com.midnightdev.eviltwin (the Evil Twin theme installed above)."
+echo "Agent cursor: eviltwin_mcp.py and run_captcha.py use com.midnightdev.eviltwin (the Evil Twin theme"
+echo "installed above), blue_click.py uses cua.default."
 echo "Hermes users: make sure computer_use.no_overlay is false in your profile config."

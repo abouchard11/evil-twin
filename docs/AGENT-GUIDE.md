@@ -18,6 +18,27 @@ The demo Chrome ("evil-twin-demo" profile) is launched with
 --remote-debugging-port=9223`. Its pid/window id are the ones you get from
 `curl -s http://127.0.0.1:9223/json/list` and `cua-driver call list_windows`.
 
+## Reading a window and pressing things in it
+
+Use the `eviltwin` tools (`stack/cursor/eviltwin_mcp.py`; `install.sh` prints how to connect them).
+They are cua-driver's own tools without its default limits, and they work on windows in the background.
+
+1. `list_windows({"app": "Name"})` gives the `pid` and `window_id`.
+2. `get_window_state` returns all of the window's text. Add `query` to get only the rows that contain a word.
+3. `run_steps` with `observe: {}` presses something and tells you what changed. Name the button:
+   `{"steps": [{"click": {"role": "AXButton", "name": "Send"}}], "observe": {}}`.
+4. "Sent, effect not verified" is not success. Look at what changed, or add
+   `"expect": [{"text": "Saved"}]` to the step.
+5. When the order matters, put the steps in one `run_steps` call or wait for each answer. The driver can carry
+   out two calls at the same time, even in one session.
+
+cua-driver looks up names and `expect` checks in the first 2,000 items and 25 levels only. When that misses
+something, the reply ends with a line from EvilTwin that says what the window really has. Press it by the
+`element_token` in that line, and don't repeat a press just because its check was wrong.
+
+Your cursor on screen is the Evil Twin one. To use another, call `set_agent_cursor_theme`.
+`stack/cursor/check/check.py` tests all of this on a made-up window that sits off-screen.
+
 ## Which click tool to use
 
 | Target | Use |

@@ -56,9 +56,14 @@ Add the Freefall MCP server (merge stack/hermes/mcp.json into the profile config
       enabled: true
   or:  hermes mcp add freefall --command /usr/bin/env --args -u PYTHONPATH "$HOME/.local/bin/freefall" mcp
 
+Let agents read and press things in any window, in the background:
+  Claude Code:  claude mcp add --scope user eviltwin -- /usr/bin/python3 "$ROOT/stack/cursor/eviltwin_mcp.py"
+  Codex:        codex mcp add eviltwin -- /usr/bin/python3 "$ROOT/stack/cursor/eviltwin_mcp.py"
+  Hermes:       hermes mcp add eviltwin --command /usr/bin/python3 --args "$ROOT/stack/cursor/eviltwin_mcp.py"
+
 Then:
   1. Put your model keys in ~/.config/freefall/keys.env
   2. Open $FREEFALL_DIR/app/build/Freefall.app once and grant Screen Recording + Accessibility
-  3. freefall doctor && cua-driver status
+  3. freefall doctor && cua-driver status && python3 "$ROOT/stack/cursor/check/check.py"
   4. python3 "$ROOT/demo/run_captcha.py" --open https://www.google.com/recaptcha/api2/demo
 EOF
