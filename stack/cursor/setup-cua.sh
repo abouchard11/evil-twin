@@ -90,6 +90,11 @@ fi
 pkill -f 'cua-driver serve' 2>/dev/null || true
 sleep 1
 
+# macOS closes the daemon when memory runs low. This stops that. It's only read at launch, so set it first.
+# Undo: defaults delete com.trycua.driver NSDisableAutomaticTermination
+defaults write com.trycua.driver NSDisableAutomaticTermination -bool YES ||
+  echo "warning: could not save the setting that stops macOS closing cua-driver when memory runs low" >&2
+
 echo "==> starting cua-driver daemon with the agent cursor animation"
 mkdir -p "$(dirname "$LOG")"
 nohup cua-driver serve --cursor-reduced-motion off >>"$LOG" 2>&1 &

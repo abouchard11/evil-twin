@@ -178,6 +178,7 @@ The fork does not update itself. `gh repo sync abouchard11/typesafe-public-examp
 - **macOS only.** Freefall's app is macOS; its brain has Linux/Windows clients upstream. cua-driver has Linux/Windows builds, but this recipe is tested on macOS only.
 - **TCC permissions are per-signature.** Rebuilding the app ad-hoc drops Screen Recording/Accessibility. The installer uses Freefall's `FREEFALL_LOCAL_SIGN=1` stable local identity so you only grant them once.
 - **Reduce Motion hides the agent cursor animation.** The setup script runs the daemon with `--cursor-reduced-motion off`.
+- **macOS closes cua-driver when memory runs low.** The setup script saves a setting that stops this, for cua-driver only. To undo it, run `defaults delete com.trycua.driver NSDisableAutomaticTermination` and restart the daemon.
 - **reCAPTCHA is flaky by nature.** The challenge can pass instantly or refresh after ~2 minutes. `run_captcha.py` retries; the demo takes a few tries.
 - **Captcha solving and automation may be against a site's terms.** Fine for demos and your own forms; check the sites you target.
 - **Version pinning.** Freefall v0.2.0 is pinned deliberately; newer Freefall releases changed the gate. The 0.3.1 patch is provided for that path but is not what the video was recorded on.
