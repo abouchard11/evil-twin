@@ -79,13 +79,15 @@ def _snapshot(args, session: str):
         "window_id": args.window_id,
         "session": session,
         "include_screenshot": bool(args.out),
+        "max_elements": 100_000,  # without these two the driver stops early
+        "max_depth": 200,
     }
     if args.out:
         params["screenshot_out_file"] = args.out
     query = getattr(args, "query", None)
     if query:
         params["query"] = query
-    snap = cua("get_window_state", params)
+    snap = cua("get_window_state", params, timeout=130)  # a very large window can take two minutes
     if isinstance(snap, dict) and snap.get("code"):
         raise CuaError(f"{snap.get('code')} (pid {snap.get('pid')}, window {snap.get('window_id')}): "
                        f"{snap.get('suggestion', '')}".strip())
