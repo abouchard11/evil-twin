@@ -11,7 +11,7 @@ them into your profile:
 
 ```bash
 cp -R stack/hermes/skills/freefall-desktop-agent stack/hermes/skills/mac-screen-control \
-      ~/.hermes/profiles/<profile>/skills/
+      stack/hermes/skills/evil-twin ~/.hermes/profiles/<profile>/skills/
 ```
 
 `mcp.json` is the MCP entry; `prompt.md` is the short agent contract.

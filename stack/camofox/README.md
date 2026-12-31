@@ -1,7 +1,7 @@
 # Camoufox (optional)
 
 Everything in Evil Twin works with normal Chrome. We add Camoufox
-(<https://github.com/daijro/camoufox>, MIT) when a site fights back with
+(<https://github.com/daijro/camoufox>, MPL-2.0; the Python wrapper is MIT) when a site fights back with
 Cloudflare / DataDome / PerimeterX: it is an anti-detect Firefox that draws a
 reCAPTCHA or Turnstile widget Chrome sometimes never sees.
 

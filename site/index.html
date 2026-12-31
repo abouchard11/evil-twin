@@ -91,6 +91,11 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;
 hr.sep{border:0;border-top:1px solid var(--line);margin:22px 0}
 .twocol{display:grid;grid-template-columns:1.05fr .95fr;gap:22px;align-items:start}
 @media(max-width:860px){.twocol{grid-template-columns:1fr}}
+.twocol>div{min-width:0}
+pre{max-width:100%}
+@media(max-width:640px){nav .wrap{gap:12px}nav a.n:not(.keep){display:none}header.hero{padding:44px 0 32px}}
+.tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.tblwrap table{min-width:560px}
 </style>
 </head>
 <body>
@@ -104,7 +109,7 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:22px 0}
     <span class="sp"></span>
     <a class="n" href="#how">How it works</a>
     <a class="n" href="#cli">CLI &amp; recipes</a>
-    <a class="n" href="#pricing">Pricing</a>
+    <a class="n keep" href="#pricing">Pricing</a>
     <a class="n" href="#faq">FAQ</a>
     <a class="btn sm" href="https://github.com/abouchard11/evil-twin" target="_blank" rel="noopener">GitHub ↗</a>
   </div>
@@ -114,7 +119,7 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:22px 0}
   <div class="wrap">
     <div class="eyebrow"><i></i> MIT · macOS · open source core</div>
     <h1>Your agent uses your Mac while you <em>keep using it.</em></h1>
-    <p class="lead">Evil Twin clicks, types and solves real reCAPTCHAs in the background — posted to the target app, not your mouse. A visible second cursor shows the work. Your pointer never moves.</p>
+    <p class="lead">Evil Twin clicks, types and solves real reCAPTCHAs in the background. Clicks go to the target app, so your pointer stays where you left it. A blue second cursor shows the work.</p>
     <div class="actions">
       <a class="btn pri" href="https://github.com/abouchard11/evil-twin" target="_blank" rel="noopener">Star on GitHub</a>
       <a class="btn" href="#pricing">See pricing</a>
@@ -126,6 +131,7 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:22px 0}
       <span class="badge">Hermes · Claude Code · Codex</span>
       <span class="badge">Freefall · cua-driver · MIT</span>
     </div>
+    <p class="small muted" style="margin-top:12px">Dental office? <a class="link" href="#studio">Studio sets it up at your front desk.</a></p>
     <figure class="hero-shot">
       <img src="../assets/evil-twin.gif" alt="The Evil Twin cursor solving a reCAPTCHA in Chrome while the real pointer keeps typing in a text window">
       <figcaption>Left: Chrome and the blue Evil Twin cursor solving a real reCAPTCHA v2. Right: the same Mac, where the owner keeps typing. The pointer never moves. <a class="link" href="../assets/evil-twin.mp4">60 s MP4</a></figcaption>
@@ -135,15 +141,15 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:22px 0}
 
 <section id="how">
   <div class="wrap">
-    <h2>An agent that lives beside you, not on top of you.</h2>
-    <p class="sub">Every desktop agent takes the mouse. It jumps to where the agent is working, your window loses focus, and you stop what you're doing until it's finished. Evil Twin posts each click to the target process instead — so the Mac is still yours.</p>
+    <h2>An agent that works beside you.</h2>
+    <p class="sub">Every desktop agent takes the mouse. Your window loses focus and you wait until it's done. Evil Twin posts each click to the target process, so the Mac stays yours.</p>
     <div class="grid3">
       <div class="card"><span class="num">01</span><h3>No pointer hijack</h3><p>Background clicks go to the target app (Accessibility press or CGEvent to the process). The demo records <code>NSEvent.mouseLocation</code> before and after a full captcha run: 0 px.</p></div>
-      <div class="card"><span class="num">02</span><h3>You can see the agent</h3><p>A second, visible cursor (our Evil Twin theme on cua-driver's overlay) arcs, loops and ripples on every click — on screen, without touching your mouse.</p></div>
-      <div class="card"><span class="num">03</span><h3>It passes real challenges</h3><p>A real Google reCAPTCHA v2 — checkbox → image grid → VERIFY → Submit — inside the browser profile you are already signed in to. No separate cloud browser, no proxy bill.</p></div>
+      <div class="card"><span class="num">02</span><h3>You can see the agent</h3><p>A second, visible cursor (our theme on cua-driver's overlay) arcs, loops and ripples on every click, without touching your mouse.</p></div>
+      <div class="card"><span class="num">03</span><h3>It passes real challenges</h3><p>A real Google reCAPTCHA v2, from checkbox to Submit, in the browser you're already signed in to. No cloud browser or proxy bill.</p></div>
       <div class="card"><span class="num">04</span><h3>One command for the stack</h3><p><code>eviltwin doctor</code> checks every piece. <code>see</code>, <code>click</code>, <code>type</code>, <code>press</code> work from any script. The same tools are on MCP for Hermes, Claude Code and Codex.</p></div>
       <div class="card"><span class="num">05</span><h3>Recipes, a console, a timetable</h3><p>Describe a job in JSON (<code>eviltwin run</code>), watch it or press Run from your phone (<code>eviltwin serve</code>), and let launchd do it at 8:30 every morning (<code>eviltwin schedule</code>).</p></div>
-      <div class="card"><span class="num">06</span><h3>Open by design</h3><p>MIT. Three MIT projects wired together — Freefall (planner + safety gate), cua-driver (visible cursor + input) and Hermes Agent (MCP) — plus our patches, CLI and recipes.</p></div>
+      <div class="card"><span class="num">06</span><h3>Open by design</h3><p>Three MIT projects wired together: Freefall (planner + safety gate), cua-driver (visible cursor + input) and Hermes Agent (MCP). Plus our patches, CLI and recipes.</p></div>
     </div>
   </div>
 </section>
@@ -152,7 +158,7 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:22px 0}
   <div class="wrap twocol">
     <div>
       <h2>The whole stack in one command.</h2>
-      <p class="sub">Stdlib Python. Nothing to pip install. Install once, then drive any window on the Mac in the background — from the shell or from an agent.</p>
+      <p class="sub">Stdlib Python, nothing to pip install. Install once, then drive any window on the Mac from the shell or from an agent.</p>
       <pre><span class="c"># is the stack working?</span>
 eviltwin doctor
 
@@ -192,7 +198,7 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
 <section id="pricing">
   <div class="wrap">
     <h2>Pricing</h2>
-    <p class="sub">The core is free and MIT. You pay when you want the convenience layer — or when you want us to put it to work on a Mac at your desk.</p>
+    <p class="sub">The core is free and MIT. Pay for the convenience layer, or for us to put it to work on a Mac at your desk.</p>
     <div class="prices">
 
       <div class="price">
@@ -214,27 +220,28 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
         <div class="amt">$19<small> /month</small></div>
         <p class="who">or $190/year · launch: <strong>$99/year</strong> for the first 100</p>
         <ul>
-          <li><strong>Evil Twin Vision</strong> — hosted image-grid captcha classifier, no API key. 500 solves/month included, $3 per 1,000 over.</li>
+          <li><strong>Evil Twin Vision</strong> — hosted image-grid captcha classifier, no API key. 500 solves/month included, $10 per 1,000 over. (The $99/yr launch plan includes 250 solves/month.)</li>
           <li><strong>Recipe packs</strong> — tested recipes by job (portal forms, document pulls, check-ins).</li>
-          <li>Pro builds and priority fixes for your pinned Freefall/cua-driver stack</li>
-          <li>License key for console + schedules on your Mac</li>
+          <li>Pro builds and priority fixes for your Freefall/cua-driver stack</li>
+          <li>License key for Vision and the packs (coming). The console and schedules are free today.</li>
           <li>Email support from the people who built it</li>
         </ul>
-        <div class="foot"><a class="btn pri" href="https://github.com/abouchard11/evil-twin#get-pro" target="_blank" rel="noopener">Get Pro — $99/yr launch</a><p class="note">14-day refund, cancel any time. One license per Mac.</p></div>
+        <div class="foot"><a class="btn pri" href="https://buy.stripe.com/dRmbJ14EieK97iK8MM08g0B" target="_blank" rel="noopener">Get Pro — $99/yr launch</a>
+          <p class="note">or <a class="link" href="https://buy.stripe.com/eVq9ATfiW31reLc4ww08g0z" target="_blank" rel="noopener">$19/month</a> · <a class="link" href="https://buy.stripe.com/7sY5kD9YC8lLgTke7608g0A" target="_blank" rel="noopener">$190/year</a> · 14-day refund, cancel any time. One Mac per licence; the first 100 keep $99/yr. Vision and licence keys ship next.</p></div>
       </div>
 
-      <div class="price">
+      <div class="price" id="studio">
         <h3>Studio <span class="tag">done for you</span></h3>
         <div class="amt">$1,500<small> pilot</small></div>
-        <p class="who">then $900/month per location</p>
+        <p class="who">then $795/month for the first three locations ($900 after)</p>
         <ul>
-          <li>We install <strong>one workflow</strong> on a Mac mini at your desk — insurance verification, carrier onboarding, county record pulls</li>
-          <li>30-day pilot: 100 real runs with a scoreboard (checks/day, hours saved, error rate)</li>
-          <li>Human in the loop for exceptions; we maintain and fix the recipe</li>
-          <li>Runs in your own logged-in portals — no credentials leave your Mac</li>
+          <li>We put <strong>one workflow</strong> on a Mac mini at your front desk: dental insurance verification, freight onboarding, county record pulls</li>
+          <li>30-day pilot: 100 real checks and a scoreboard (checks a day, hours saved, error rate)</li>
+          <li>A person handles the exceptions; we maintain and fix the recipe</li>
+          <li>It runs in your own logins, so no credentials leave your Mac</li>
           <li>Mac mini supplied if you have none (+$600)</li>
         </ul>
-        <div class="foot"><a class="btn" href="mailto:alex@midnightdev.dev?subject=Evil%20Twin%20Studio%20pilot">Start a pilot</a><p class="note">Agencies: Pro seats at $39/seat/month and 20% on engagements you bring.</p></div>
+        <div class="foot"><a class="btn" href="https://calendly.com/alex-midnightdev/30min" target="_blank" rel="noopener">Start a pilot</a><p class="note">or email alex@midnightdev.dev · Agencies: Pro seats at $39/seat/month and 20% on engagements you bring.</p></div>
       </div>
 
     </div>
@@ -245,28 +252,31 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
   <div class="wrap">
     <h2>Where it earns its keep</h2>
     <p class="sub">Work that already costs a person 15–30 minutes per case, lives behind a per-seat login on a portal with no usable API, and repeats daily or weekly.</p>
+    <div class="tblwrap">
     <table>
       <thead><tr><th>Workflow</th><th>Cost today</th><th>With Evil Twin Studio</th></tr></thead>
       <tbody>
-        <tr><td><strong>Dental insurance verification</strong> — payer portals (Delta Dental, MetLife, Cigna, Guardian, UHC, Availity), benefits + deductibles into the PMS</td><td>~$3,600/mo in-house · $1,040–$2,427/mo outsourced · $849/mo AI tools</td><td class="mono">$900/mo</td></tr>
-        <tr><td><strong>Freight carrier onboarding</strong> — FMCSA, COI PDFs, carrier portals, TMS entry</td><td>$650/mo SaaS + $6–$9/hr VA</td><td class="mono">$700/mo</td></tr>
-        <tr><td><strong>County tax &amp; recorder pulls</strong> — 3,143 county sites, own logins, reCAPTCHA, paid deed PDFs</td><td>$4–$15/hr VA · list tools $19–$179/mo</td><td class="mono">$600/mo</td></tr>
+        <tr><td><strong>Dental insurance verification</strong> — payer portals (Delta Dental, MetLife, Cigna, Guardian, UHC, Availity), benefits + deductibles into the PMS</td><td>~$3,600/mo in-house · $1,040–$2,427/mo outsourced · $849/mo AI tools</td><td class="mono">$795–900/mo</td></tr>
+        <tr><td><strong>Freight carrier onboarding</strong> — FMCSA, COI PDFs, carrier portals, TMS entry</td><td>$650/mo SaaS + $6–$9/hr VA</td><td class="mono">$795–900/mo</td></tr>
+        <tr><td><strong>County tax &amp; recorder pulls</strong> — 3,143 county sites, own logins, reCAPTCHA, paid deed PDFs</td><td>$4–$15/hr VA · list tools $19–$179/mo</td><td class="mono">$795–900/mo</td></tr>
       </tbody>
     </table>
-    <p class="small muted" style="margin-top:14px">Prices are from live vendor pages read 2026-12-31; the evidence is in <code>docs/research/</code> in the repo.</p>
+    </div>
+    <p class="small muted" style="margin-top:14px">Dental row: a 3-dentist practice doing ~500 verifications a month. Costs read live from vendor pages on 2026-12-31; sources in <code>docs/research/</code>.</p>
   </div>
 </section>
 
 <section id="faq">
   <div class="wrap">
     <h2>Questions</h2>
-    <details><summary>Is this just Freefall / cua-driver / Hermes?</summary><p>Those are the engines, and we say so at the top of the README. Evil Twin is the working shared-use recipe: background clicks, the visible Evil Twin cursor theme, three Freefall patches, the Hermes MCP wiring and skills, the Chrome bridge, the demo script, and now the <code>eviltwin</code> CLI, recipes, console and scheduler. All MIT.</p></details>
+    <details><summary>Is this just Freefall / cua-driver / Hermes?</summary><p>Those are the engines, and the README credits them at the top. Evil Twin is the working shared-use recipe: background clicks, the cursor theme, three Freefall patches, the Hermes MCP wiring, the Chrome bridge, the demo, and the <code>eviltwin</code> CLI, recipes, console and scheduler. All MIT.</p></details>
     <details><summary>Does it really not move my mouse?</summary><p>Correct. Clicks are posted to the target process (Accessibility press or CGEvent to the pid). <code>demo/run_captcha.py</code> checks <code>NSEvent.mouseLocation</code> before and after a full checkbox → grid → VERIFY → Submit run and prints the delta: 0 px.</p></details>
-    <details><summary>Which models does it need?</summary><p>The core is yours: no key at all to click and type. The planner is any OpenAI-compatible endpoint (Freefall), the safety decider is TypeSafe Jev, and image-grid captchas use a vision model via <code>EVIL_TWIN_VISION_*</code> — or Pro's hosted Evil Twin Vision, so you don't need a key.</p></details>
+    <details><summary>Which models does it need?</summary><p>The core is yours: no key at all to click and type. The planner is any OpenAI-compatible endpoint (Freefall), the safety decider is TypeSafe Jev, and image-grid captchas use a vision model via <code>EVIL_TWIN_VISION_*</code> — or Pro's hosted Evil Twin Vision (coming), so you don't need a key.</p></details>
     <details><summary>Mac only?</summary><p>The app and the driver are sorted for macOS 14+ today. Freefall and cua-driver have Linux/Windows clients upstream; we have not tested that path. Studio supplies a Mac mini when the office is on Windows.</p></details>
+    <details><summary>I run a dental office. What do we get?</summary><p>Insurance verification on a Mac mini at your front desk. It works in the payer portals you already log in to and pulls benefits and deductibles, while the front desk keeps using the Mac. We install it, run 100 real checks over 30 days, and give you the scoreboard. If it doesn't beat your current process, you don't continue.</p></details>
     <details><summary>What leaves my Mac?</summary><p>The brain and driver run locally (127.0.0.1). What leaves is what you configure: your planner model, the Jev decider, and the screenshot of an image grid sent to your vision model (or to Evil Twin Vision on Pro). Nothing else.</p></details>
     <details><summary>Is solving captchas allowed?</summary><p>It's a real reCAPTCHA v2 demo page and it runs in your own logged-in session. Check the terms of whatever you point it at; for Studio work we keep a human in the loop and only automate portals the client already uses.</p></details>
-    <details><summary>What is the Studio pilot, exactly?</summary><p>30 days, $1,500: we put Evil Twin on a Mac mini at your desk, build one workflow end to end, run it for real and hand you a scoreboard. If it doesn't beat your current process, you don't continue. Then $900/month per location with monitoring and fixes.</p></details>
+    <details><summary>What is the Studio pilot, exactly?</summary><p>30 days, $1,500: we put Evil Twin on a Mac mini at your desk, build one workflow end to end, run it on up to 500 patients, and hand you a scoreboard. If it doesn't beat your current process, you don't continue. Then $795/month for the first three locations ($900/month after) with monitoring and fixes.</p></details>
   </div>
 </section>
 

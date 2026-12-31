@@ -23,7 +23,7 @@ while [ $# -gt 0 ]; do
     --with-always-ask)
       FREEFALL_ARGS="$FREEFALL_ARGS --version v0.3.1 --skip-patches --always-ask"
       shift ;;
-    --freefall-dir) FREEFALL_DIR="$2"; shift 2 ;;
+    --freefall-dir|--dir) [ $# -ge 2 ] || { echo "$1 needs a directory" >&2; exit 2; }; FREEFALL_DIR="$2"; shift 2 ;;
     -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
@@ -52,9 +52,10 @@ echo "run a recipe:      eviltwin run recaptcha-demo"
 echo "open the console:  eviltwin serve --port 8787"
 
 step "4/4  Hermes wiring (manual, printed for you)"
-PROFILE="${HERMES_PROFILE:-$HOME/.hermes/profiles/ou-test}"
+PROFILE="${HERMES_PROFILE:-$HOME/.hermes}"
 cat <<EOF
-Copy the skills into your Hermes profile:
+Copy the skills into your Hermes profile (the default profile is ~/.hermes; add a profile name for another):
+  mkdir -p "$PROFILE/skills"
   cp -R "$ROOT/stack/hermes/skills/freefall-desktop-agent" "$ROOT/stack/hermes/skills/mac-screen-control" "$ROOT/stack/hermes/skills/evil-twin" "$PROFILE/skills/"
 
 Add the Freefall MCP server (merge stack/hermes/mcp.json into the profile config.yaml):

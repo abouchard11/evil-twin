@@ -26,7 +26,7 @@ Three MIT projects, glued into one shared-use desktop agent:
 |---|---|---|
 | **[Freefall](https://github.com/walidboulanouar/freefall)** v0.2.0 (app + brain) | Plans a task with your model, checks each action against a safety gate, posts input **to the target process** (background CGEvent / AX) so the real pointer stays put. | Three patches on top (below). |
 | **[cua-driver](https://github.com/trycua/cua)** | Draws the **blue agent cursor** overlay (arc → loop → ripple click) and can also click/read windows over its own API. | Setup script + `blue_click.py`. |
-| **[Hermes Agent](https://github.com/NousResearch/hermes-agent)** | MCP client + skills + model keys. The agent calls Freefall's MCP server like any other tool. | MCP entry, agent contract, two skills. |
+| **[Hermes Agent](https://github.com/NousResearch/hermes-agent)** | MCP client + skills + model keys. The agent calls Freefall's MCP server like any other tool. | MCP entry, agent contract, three skills. |
 
 > We didn't build Hermes, Freefall or cua-driver. We made them work together as one shared-use desktop agent, wrote the patches they needed, and recorded the proof.
 
@@ -72,11 +72,12 @@ Then:
 
    The demo's image-grid classifier is separate from the brain: set `EVIL_TWIN_VISION_API_KEY` (or `OPENAI_API_KEY`) and optionally `EVIL_TWIN_VISION_MODEL` / `EVIL_TWIN_VISION_BASE_URL` in the shell that runs `demo/run_captcha.py`.
 
-2. **Wire Hermes** — merge `stack/hermes/mcp.json` into your Hermes `config.yaml` (or `<profile>/config.yaml`) and copy the two skills:
+2. **Wire Hermes** — merge `stack/hermes/mcp.json` into your Hermes `config.yaml` (or `<profile>/config.yaml`) and copy the three skills:
 
    ```bash
+   mkdir -p ~/.hermes/profiles/<profile>/skills
    cp -R stack/hermes/skills/freefall-desktop-agent stack/hermes/skills/mac-screen-control \
-         ~/.hermes/profiles/<profile>/skills/
+         stack/hermes/skills/evil-twin ~/.hermes/profiles/<profile>/skills/
    ```
 
    In `mcp.json`, replace `/Users/YOU` with your home directory (`$HOME`) and `/path/to/evil-twin` with the folder you cloned this into — or use the exact line `./install.sh` prints at the end.
@@ -112,7 +113,7 @@ eviltwin see --app Terminal --out /tmp/t.png # a window's text and screenshot
 eviltwin click --app "Google Chrome" --text "Submit"
 eviltwin type  --app "Google Chrome" "hi@example.com" --into Email
 eviltwin run recaptcha-demo                  # a JSON recipe, with a transcript
-eviltwin serve --port 8787                   # a console for your browser or phone
+eviltwin serve --port 8787                   # a console for your browser or phone (add --host 0.0.0.0 for the phone)
 ```
 
 - **Recipes** are JSON: a target window, vars, and steps (`click`, `type_text`, `press_key`, `expect`, `wait`, `captcha`, `shell`, …). The bundled `recipes/recaptcha-demo.json` and `recipes/evil-twin-form.json` solve the real reCAPTCHA end to end; `recipes/` is yours to fill. Steps go through the driver in batches, a failed `expect` stops the run, and every run is written to `~/.local/state/eviltwin/runs/`.
@@ -153,10 +154,12 @@ The core is free and MIT. Two paid pieces sit on top — the reasoning, evidence
 
 | | What it is | Price |
 |---|---|---|
-| **Pro** | Per-Mac licence: hosted **Evil Twin Vision** for image-grid captchas (500 solves/month, no API key), recipe packs, Pro builds and priority fixes, licence key for the console + schedules | **$19/mo** or **$190/yr** — launch: **$99/yr** for the first 100 |
-| **Studio** | Done for you: we install **one workflow** on a Mac at your desk (dental insurance verification, freight carrier onboarding, county record pulls), run a 30-day pilot with a scoreboard, then keep it working | **$1,500** pilot → **$900/mo** per location |
+| **Pro** | Per-Mac licence: hosted **Evil Twin Vision** for image-grid captchas (500 solves/month, no API key; $10 per 1,000 over), recipe packs, Pro builds and priority fixes, licence key for Vision and the packs. Vision + licence ship next — the console and schedules are free today. | **$19/mo** or **$190/yr** — [launch: **$99/yr** for the first 100](https://buy.stripe.com/dRmbJ14EieK97iK8MM08g0B) |
+| **Studio** | Done for you: we install **one workflow** on a Mac at your desk (dental insurance verification, freight carrier onboarding, county record pulls), run a 30-day pilot, then keep it working | **$1,500** pilot → **$795/mo** for the first three locations ($900/mo after) |
 
-Agencies: Pro seats at $39/seat/month and 20% on engagements you bring. Start a pilot: [alex@midnightdev.dev](mailto:alex@midnightdev.dev?subject=Evil%20Twin%20Studio%20pilot).
+Buy Pro: [$99/yr launch](https://buy.stripe.com/dRmbJ14EieK97iK8MM08g0B) · [$19/month](https://buy.stripe.com/eVq9ATfiW31reLc4ww08g0z) · [$190/year](https://buy.stripe.com/7sY5kD9YC8lLgTke7608g0A) · agencies [$39/seat/month](https://buy.stripe.com/bJe28rc6KatT1YqbYY08g0C).
+
+Agencies: 20% on engagements you bring. Start a pilot: [alex@midnightdev.dev](mailto:alex@midnightdev.dev?subject=Evil%20Twin%20Studio%20pilot) or [book 15 minutes](https://calendly.com/alex-midnightdev/30min).
 
 The research behind the pricing (every price read live on 2026-12-31, with sources) is in [docs/research/](docs/research/).
 

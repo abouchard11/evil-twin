@@ -33,10 +33,12 @@ above alongside the Evil Twin `LICENSE`.
   forced credential/signature/payment asks; quit and close still ask).
 - `stack/freefall/` config example, brain wrapper and LaunchAgent template.
 - `stack/cursor/` cua-driver setup script and `blue_click.py`.
-- `stack/hermes/` MCP wiring, agent contract and the two operating manuals
-  (`freefall-desktop-agent`, `mac-screen-control`).
+- `stack/hermes/` MCP wiring, agent contract and the three operating manuals
+  (`freefall-desktop-agent`, `mac-screen-control`, `evil-twin`).
 - `stack/chrome/` the JXA Chrome bridge (simplified from our internal
   social-kit).
+- `bin/eviltwin` the CLI (doctor, windows, see, click, type, press, recipes,
+  console, schedules) and `recipes/`, `tests/`, `site/`, `sales/`.
 - `demo/` the demo page, `run_captcha.py`, recorder and editor scripts.
 - Everything under `docs/` and `assets/`.
 

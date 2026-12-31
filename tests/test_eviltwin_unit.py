@@ -145,30 +145,42 @@ class ScheduleTest(unittest.TestCase):
         self.assertEqual(eviltwin.describe_schedule(plist), "daily at 08:30")
 
     def test_weekdays_and_intervals(self):
-        _, plist = eviltwin.schedule_plist("wk", "r", ["09:00"], None, ["mon", "wed"], [], True)
+        _, plist = eviltwin.schedule_plist("wk", "recaptcha-demo", ["09:00"], None, ["mon", "wed"], [], True)
         self.assertEqual(plist["StartCalendarInterval"],
                          [{"Hour": 9, "Minute": 0, "Weekday": 1}, {"Hour": 9, "Minute": 0, "Weekday": 3}])
+        self.assertEqual(eviltwin.describe_schedule(plist), "at mon 09:00, wed 09:00")
+        # the documented example: one flag with commas
+        _, plist = eviltwin.schedule_plist("wk3", "recaptcha-demo", ["09:00"], None, ["mon,wed,fri"], [], True)
+        self.assertEqual([e["Weekday"] for e in plist["StartCalendarInterval"]], [1, 3, 5])
         self.assertEqual(eviltwin.schedule_plist("ev", "r", [], "2h", [], [], True)[1]["StartInterval"], 7200)
         self.assertEqual(eviltwin.schedule_plist("ev2", "r", [], "30m", [], [], True)[1]["StartInterval"], 1800)
         self.assertEqual(eviltwin.describe_schedule({"StartInterval": 900}), "every 900 s")
 
     def test_bad_times_are_explained(self):
-        for kwargs in ({}, {"at": ["25:00"]}, {"every": "soon"}, {"at": ["08:00"], "days": ["funday"]}):
+        for kwargs in ({}, {"at": ["25:00"]}, {"every": "soon"}, {"at": ["08:00"], "days": ["funday"]},
+                       {"at": ["08:00"], "every": "2h"}, {"days": ["mon"]}):
             args = {"at": [], "every": None, "days": []}
             args.update(kwargs)
             with self.assertRaises(eviltwin.EviltwinError):
                 eviltwin.schedule_plist("x", "r", args["at"], args["every"], args["days"], [], True)
 
     def test_add_list_remove(self):
-        ns = argparse.Namespace(action="add", name="t", recipe="r", at=["08:00"], days=None, every=None,
+        ns = argparse.Namespace(action="add", name="t", recipe="recaptcha-demo", at=["08:00"], days=None, every=None,
                                 var=None, no_load=True)
         self.assertEqual(eviltwin.cmd_schedule(ns), 0)
         path = eviltwin.SCHEDULE_DIR / "dev.midnightdev.eviltwin.t.plist"
         self.assertTrue(path.is_file())
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         listing = argparse.Namespace(action="list", json=True)
         self.assertEqual(eviltwin.cmd_schedule(listing), 0)
         self.assertEqual(eviltwin.cmd_schedule(argparse.Namespace(action="remove", name="t")), 0)
         self.assertFalse(path.exists())
+
+    def test_add_rejects_a_recipe_that_does_not_exist(self):
+        ns = argparse.Namespace(action="add", name="nope", recipe="no-such-recipe", at=["08:00"], days=None,
+                                every=None, var=None, no_load=True)
+        with self.assertRaises(eviltwin.EviltwinError):
+            eviltwin.cmd_schedule(ns)
 
     def test_without_launchctl_it_still_writes_and_lists(self):
         """On Linux (CI) there is no launchctl; add/list/remove must still work."""
@@ -176,14 +188,62 @@ class ScheduleTest(unittest.TestCase):
         eviltwin.shutil.which = lambda name: None if name == "launchctl" else real_which(name)
         try:
             self.assertEqual(eviltwin.launchctl("print", "x").returncode, 127)
-            ns = argparse.Namespace(action="add", name="ci", recipe="r", at=["07:00"], days=None, every=None,
-                                    var=None, no_load=False)
+            ns = argparse.Namespace(action="add", name="ci", recipe="recaptcha-demo", at=["07:00"], days=None,
+                                    every=None, var=None, no_load=False)
             self.assertEqual(eviltwin.cmd_schedule(ns), 0)
             listing = argparse.Namespace(action="list", json=True)
             self.assertEqual(eviltwin.cmd_schedule(listing), 0)
             self.assertEqual(eviltwin.cmd_schedule(argparse.Namespace(action="remove", name="ci")), 0)
         finally:
             eviltwin.shutil.which = real_which
+
+
+class ContinueOnErrorTest(unittest.TestCase):
+    """A failed run must stay failed, and the flag must keep going — across engine steps and batches."""
+
+    def fake(self, recipe, batch_result=(False, True)):
+        runner = eviltwin.Runner(recipe, {}, quiet=True)
+        runner.win = {"pid": 1, "window_id": 2, "app_name": "T", "title": "t"}
+        runner.resolve = lambda quiet=False: runner.win
+        calls = []
+
+        def run_batch(steps, final=False):
+            calls.append("batch")
+            runner.out({"n": 1, "step": "click", "ok": batch_result[0], "message": "" if batch_result[0] else "failed"})
+            return batch_result
+
+        def engine(tool, args, extra, idx):
+            calls.append(tool)
+            runner.out({"n": 1, "step": tool, "ok": tool != "shell", "message": ""})
+            return tool != "shell"
+
+        runner.run_batch, runner.engine = run_batch, engine
+        return runner, calls
+
+    def test_recipe_continue_on_error_keeps_the_failure_and_goes_on(self):
+        runner, calls = self.fake({"steps": [{"click": {"name": "X"}}, {"log": "after"}], "continue_on_error": True})
+        record = runner.run()
+        self.assertFalse(record["ok"])
+        self.assertEqual(calls, ["batch", "log"])
+
+    def test_without_continue_on_error_a_failed_batch_stops(self):
+        runner, calls = self.fake({"steps": [{"click": {"name": "X"}}, {"log": "after"}]})
+        record = runner.run()
+        self.assertFalse(record["ok"])
+        self.assertEqual(calls, ["batch"])
+
+    def test_step_level_continue_on_error_runs_the_next_engine_step(self):
+        runner, calls = self.fake({"steps": [{"shell": {"run": "exit 1"}, "continue_on_error": True}, {"log": "after"}]})
+        record = runner.run()
+        self.assertFalse(record["ok"])
+        self.assertEqual(calls, ["shell", "log"])
+
+    def test_a_later_success_does_not_turn_a_failure_into_a_pass(self):
+        runner, calls = self.fake({"steps": [{"shell": {"run": "exit 1"}}, {"log": "after"}],
+                                   "continue_on_error": True})
+        record = runner.run()
+        self.assertFalse(record["ok"])
+        self.assertEqual(calls, ["shell", "log"])
 
 
 if __name__ == "__main__":

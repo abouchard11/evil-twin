@@ -26,7 +26,7 @@ Freefall brain on `127.0.0.1:8765`, and whether a vision model key is set.
 Exit code 0 means nothing failed. `--json` gives the same rows as data.
 
 ```
-eviltwin 0.2.0 — doctor
+eviltwin 1.0.0 — doctor
 
   ✓  platform                 macOS 26.7.4
   ✓  cua-driver               0.82.1 at …/cua-driver
@@ -180,6 +180,11 @@ straight away and again at every login. The recipe's own output goes to
 `~/Library/Logs/eviltwin-<name>.log` and its transcript to the usual runs
 folder. `--var key=value` stores a variable in the job. `--no-load` writes the
 file without loading it (it loads at next login).
+
+The job does **not** inherit your shell: it gets `PATH`, `HOME`, `EVILTWIN_STATE`
+and every `EVILTWIN_*` variable you had exported when you ran `schedule add`
+(so `EVILTWIN_VISION_API_KEY`, `EVILTWIN_RECIPES` travel with it). The plist is
+written `0600` because `--var` values sit in it in clear text.
 
 ## Tests
 

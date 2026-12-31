@@ -16,6 +16,8 @@ happens.
   eviltwin run recaptcha-demo           run a recipe, with a transcript
   eviltwin run recipes/mine.json --var email=you@example.com
   eviltwin serve --port 8787            a small console for a browser or phone
+  eviltwin schedule add morning --recipe recaptcha-demo --at 08:30
+  eviltwin schedule list | remove NAME
 
 Nothing here needs a pip install: it is stdlib Python 3.9+.
 Exit code 0 means it worked.
@@ -30,6 +32,7 @@ import plistlib
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -40,7 +43,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "0.2.0"
+VERSION = "1.0.0"
 ROOT = Path(__file__).resolve().parent.parent
 SOCKET = os.path.expanduser("~/Library/Caches/cua-driver/cua-driver.sock")
 CURSOR_THEME = "com.midnightdev.eviltwin"
@@ -243,6 +246,8 @@ def find_element(win: dict, session: str, name: str | None = None, role: str | N
     if not found:
         what = " ".join(x for x in (role or "element", f'"{name}"' if name else "") if x)
         raise EviltwinError(f"no {what} in {describe_window(win)}")
+    if nth < 0:
+        raise EviltwinError("--nth starts at 0")
     if nth >= len(found):
         raise EviltwinError(f"only {len(found)} match {name!r} (asked for --nth {nth})")
     return found[nth]
@@ -299,14 +304,23 @@ def recipe_paths() -> list[Path]:
 
 
 def load_recipe(name_or_path: str) -> tuple[dict, Path]:
+    def read(path: Path) -> dict:
+        try:
+            recipe = json.loads(path.read_text())
+        except json.JSONDecodeError as exc:
+            raise EviltwinError(f"{path}: not valid JSON ({exc.msg} at line {exc.lineno})") from exc
+        except OSError as exc:
+            raise EviltwinError(f"{path}: {exc}") from exc
+        if not isinstance(recipe, dict):
+            raise EviltwinError(f"{path}: a recipe must be a JSON object with a \"steps\" list")
+        return recipe
     p = Path(name_or_path).expanduser()
     if p.is_file():
-        recipe = json.loads(p.read_text())
-        return recipe, p.resolve()
+        return read(p), p.resolve()
     for folder in RECIPE_DIRS:
         for candidate in (folder / f"{name_or_path}.json", folder / name_or_path):
             if candidate.is_file():
-                return json.loads(candidate.read_text()), candidate.resolve()
+                return read(candidate), candidate.resolve()
     names = ", ".join(f.stem for f in recipe_paths()) or "(none)"
     raise EviltwinError(f"no recipe {name_or_path!r} — available: {names}")
 
@@ -399,9 +413,10 @@ class Runner:
         self.say(f'[{entry["n"]:>2}] {mark} {entry["step"]}' + (f' — {entry["message"]}' if entry.get("message") else ""))
 
     # ---- one batch of driver steps
-    def run_batch(self, steps: list[dict], final: bool = False) -> bool:
+    def run_batch(self, steps: list[dict], final: bool = False) -> tuple[bool, bool]:
+        """Returns (all steps ok, stopped early on a failure that was not marked continue_on_error)."""
         if not steps:
-            return True
+            return True, False
         payload = {"session": self.session,
                    "steps": [{k: v for k, v in s.items() if k != "_continue_on_error"} for s in steps]}
         if self.win:
@@ -412,7 +427,7 @@ class Runner:
             payload["observe"] = {}
         result = cua("run_steps", payload, timeout=150)
         got = result.get("steps") or []
-        all_ok = True
+        all_ok, stopped = True, False
         for i, step in enumerate(steps):
             done = got[i] if i < len(got) else {}
             if not done:
@@ -425,11 +440,12 @@ class Runner:
             if not ok:
                 all_ok = False
                 if not (step.get("_continue_on_error") or self.keep_going):
+                    stopped = True
                     break
         obs = result.get("observation") or {}
         if obs.get("summary"):
             self.notes.append(obs["summary"])
-        return all_ok
+        return all_ok, stopped
 
     def _n(self) -> int:
         return len(self.transcript) + 1
@@ -514,22 +530,26 @@ class Runner:
                 batch.append(payload)
                 nxt = items[index][0] if index < len(items) else None
                 if len(batch) >= BATCH or nxt != "driver":
-                    ok = self.run_batch(batch, final=(index == len(items)))
+                    batch_ok, stopped = self.run_batch(batch, final=(index == len(items)))
+                    ok = ok and batch_ok
                     batch = []
-                    if not ok and not self.keep_going:
+                    if stopped and not self.keep_going:
                         break
             else:
                 if batch:
-                    ok = self.run_batch(batch, final=False)
+                    batch_ok, stopped = self.run_batch(batch, final=False)
+                    ok = ok and batch_ok
                     batch = []
-                    if not ok and not self.keep_going:
+                    if stopped and not self.keep_going:
                         break
-                tool, args, extra, _keep = payload
-                ok = self.engine(tool, args, extra, index)
-                if not ok and not self.keep_going:
+                tool, args, extra, keep = payload
+                step_ok = self.engine(tool, args, extra, index)
+                ok = ok and step_ok
+                if not step_ok and not (self.keep_going or keep):
                     break
         if batch:
-            ok = self.run_batch(batch, final=True) and ok
+            batch_ok, _stopped = self.run_batch(batch, final=True)
+            ok = ok and batch_ok
         finished = time.strftime("%Y-%m-%dT%H:%M:%S%z")
         record = {
             "id": time.strftime("%Y%m%d-%H%M%S") + "-" + re.sub(r"[^a-z0-9]+", "-",
@@ -572,7 +592,7 @@ def run_recipe(args) -> int:
         record["path"] = str(save_run(record))
     if args.json:
         print(json.dumps(record, indent=2, ensure_ascii=False))
-    elif not args.quiet:
+    else:
         print(f'eviltwin: {"PASS" if record["ok"] else "FAIL"} {record["recipe"]} — '
               f'{sum(1 for s in record["steps"] if s["ok"])}/{len(record["steps"])} steps ok'
               + (f', saved {record["path"]}' if record.get("path") else ""))
@@ -583,8 +603,11 @@ def run_recipe(args) -> int:
 def doctor_rows() -> list[tuple[str, str, str]]:
     """(name, pass|warn|fail, detail) for every piece of the stack."""
     rows: list[tuple[str, str, str]] = []
-    rows.append(("platform", "pass" if sys.platform == "darwin" else "fail",
-                 f"macOS {subprocess.run(['sw_vers', '-productVersion'], capture_output=True, text=True).stdout.strip() or sys.platform}"))
+    if sys.platform == "darwin":
+        version = subprocess.run(["sw_vers", "-productVersion"], capture_output=True, text=True).stdout.strip()
+        rows.append(("platform", "pass", f"macOS {version or '(version unknown)'}"))
+    else:
+        rows.append(("platform", "fail", sys.platform + " — Evil Twin is macOS only"))
     try:
         driver = cua_binary()
         rows.append(("cua-driver", "pass", f"{driver_version() or '?'} at {driver}"))
@@ -604,7 +627,10 @@ def doctor_rows() -> list[tuple[str, str, str]]:
     except EviltwinError as exc:
         rows.append(("cua-driver daemon", "fail", clip(str(exc), 100) + " — start it: stack/cursor/setup-cua.sh"))
         return rows
-    listed = subprocess.run([driver, "cursor-theme", "list"], capture_output=True, text=True, timeout=15).stdout.split()
+    try:
+        listed = subprocess.run([driver, "cursor-theme", "list"], capture_output=True, text=True, timeout=15).stdout.split()
+    except (OSError, subprocess.TimeoutExpired):
+        listed = []
     rows.append(("Evil Twin cursor theme", "pass" if CURSOR_THEME in listed else "fail",
                  "com.midnightdev.eviltwin installed" if CURSOR_THEME in listed else
                  "missing — run stack/cursor/setup-cua.sh"))
@@ -616,9 +642,11 @@ def doctor_rows() -> list[tuple[str, str, str]]:
     except EviltwinError:
         pass
     try:
-        urllib.request.urlopen("http://127.0.0.1:8765/v1/session", timeout=2).read(64)
+        # the brain's HTTP port answers plain HTTP with 426 (WebSocket only), so a TCP connect is the honest probe
+        with socket.create_connection(("127.0.0.1", 8765), timeout=1):
+            pass
         rows.append(("Freefall brain", "pass", "127.0.0.1:8765 up (planner + safety gate)"))
-    except (urllib.error.URLError, OSError):
+    except OSError:
         rows.append(("Freefall brain", "warn", "not running (optional — only needed for freefall_run_task / MCP)"))
     has_key = any(os.environ.get(k) for k in ("EVIL_TWIN_VISION_API_KEY", "OPENAI_API_KEY"))
     rows.append(("vision model key", "pass" if has_key else "warn",
@@ -912,7 +940,7 @@ def make_handler(console: Console, token: str, shot_dir: Path):
             got = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("token", [""])[0]
             if not got:
                 got = self.headers.get("X-EvilTwin-Token", "")
-            return secrets.compare_digest(got, token)
+            return secrets.compare_digest(got.encode("utf-8"), token.encode("utf-8"))
 
         def send(self, code: int, body: bytes, ctype: str):
             self.send_response(code)
@@ -937,18 +965,25 @@ def make_handler(console: Console, token: str, shot_dir: Path):
                 rid = urllib.parse.parse_qs(url.query).get("id", [""])[0]
                 with console.lock:
                     run = console.runs.get(rid)
-                return self.send_json(200, console.summary(run) if run else {"error": "no such run"})
+                if not run:
+                    return self.send_json(404, {"error": "no such run"})
+                return self.send_json(200, console.summary(run))
             if url.path == "/api/shot":
                 query = urllib.parse.parse_qs(url.query)
                 try:
                     pid, wid = int(query.get("pid", ["0"])[0]), int(query.get("window_id", ["0"])[0])
                     shot_dir.mkdir(parents=True, exist_ok=True)
-                    out = shot_dir / f"{pid}-{wid}.png"
+                    out = shot_dir / f"{pid}-{wid}-{secrets.token_hex(4)}.png"  # unique: concurrent reads can't share
                     state = read_window({"pid": pid, "window_id": wid}, console.session, screenshot=True,
                                         shot_path=str(out))
-                    if not out.is_file():
+                    if not out.is_file() or state.get("code"):
                         return self.send_json(404, {"error": state.get("code") or "no screenshot"})
-                    return self.send(200, out.read_bytes(), "image/png")
+                    data = out.read_bytes()
+                    try:
+                        out.unlink()
+                    except OSError:
+                        pass
+                    return self.send(200, data, "image/png")
                 except (ValueError, EviltwinError) as exc:
                     return self.send_json(502, {"error": str(exc)})
             return self.send(404, b"not found\n", "text/plain")
@@ -961,6 +996,8 @@ def make_handler(console: Console, token: str, shot_dir: Path):
                 length = int(self.headers.get("Content-Length") or 0)
                 try:
                     body = json.loads(self.rfile.read(length) or b"{}")
+                    if not isinstance(body, dict) or not body.get("recipe"):
+                        return self.send_json(400, {"error": 'send {"recipe": "name", "vars": {...}}'})
                     result = console.start(body["recipe"], body.get("vars"))
                     return self.send_json(200, result)
                 except (KeyError, json.JSONDecodeError, EviltwinError) as exc:
@@ -971,7 +1008,7 @@ def make_handler(console: Console, token: str, shot_dir: Path):
 
 
 def cmd_serve(args) -> int:
-    token = args.token or os.environ.get("EVILTWIN_TOKEN") or secrets.token_hex(4)
+    token = args.token or os.environ.get("EVILTWIN_TOKEN") or secrets.token_hex(16)
     console = Console(session=args.session or DEFAULT_SESSION)
     handler = make_handler(console, token, STATE_DIR / "shots")
     server = ThreadingHTTPServer((args.host, args.port), handler)
@@ -1025,17 +1062,27 @@ def schedule_plist(name: str, recipe: str, at: list[str], every: str | None, day
         args += ["--var", pair]
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin"), "HOME": os.environ.get("HOME", ""),
            "EVILTWIN_STATE": str(STATE_DIR)}
-    if os.environ.get("EVILTWIN_RECIPES"):
-        env["EVILTWIN_RECIPES"] = os.environ["EVILTWIN_RECIPES"]
+    # pass the EVILTWIN_* settings (recipe folders, vision keys) through so {{env:…}} works when the job fires
+    for name, value in os.environ.items():
+        if name.startswith("EVILTWIN_"):
+            env[name] = value
     log = LOG_DIR / f"eviltwin-{slug}.log"
     plist = {"Label": label, "ProgramArguments": args, "WorkingDirectory": str(ROOT), "EnvironmentVariables": env,
              "RunAtLoad": False, "StandardOutPath": str(log), "StandardErrorPath": str(log)}
     weekdays = []
-    for day in days:
-        key = day.strip().lower()[:3]
-        if key not in DAYS:
-            raise EviltwinError(f"--days wants mon,tue,wed,thu,fri,sat,sun; got {day!r}")
-        weekdays.append(DAYS[key])
+    for group in days:
+        for day in str(group).split(","):  # --days mon,wed,fri and --days mon --days wed both work
+            key = day.strip().lower()[:3]
+            if not key:
+                continue
+            if key not in DAYS:
+                raise EviltwinError(f"--days wants mon,tue,wed,thu,fri,sat,sun; got {day!r}")
+            if DAYS[key] not in weekdays:
+                weekdays.append(DAYS[key])
+    if at and every:
+        raise EviltwinError("give either --at HH:MM or --every 2h, not both")
+    if days and not at:
+        raise EviltwinError("--days only limits --at; add a time, e.g. --at 09:00")
     if at:
         calendar = []
         for clock in at:
@@ -1065,7 +1112,7 @@ def schedule_load(path: Path, label: str, quiet: bool = False) -> bool:
     done = launchctl("bootstrap", domain, str(path))
     if done.returncode != 0 and not quiet:
         print(f"eviltwin: saved the job but launchctl did not load it ({done.stderr.strip() or done.stdout.strip()}); "
-              f"it will load at next login, or run: launchctl bootstrap {domain} \\\"{path}\\\"", file=sys.stderr)
+              f"it will load at next login, or run: launchctl bootstrap {domain} {path}", file=sys.stderr)
     return done.returncode == 0
 
 
@@ -1082,7 +1129,9 @@ def describe_schedule(plist: dict) -> str:
         when = f'{entry.get("Hour", 0):02d}:{entry.get("Minute", 0):02d}'
         day = names.get(entry.get("Weekday"))
         parts.append(f"{day} {when}" if day else when)
-    return "daily at " + ", ".join(parts) if parts else "?"
+    if not parts:
+        return "?"
+    return ("daily at " if not any(e.get("Weekday") is not None for e in plist["StartCalendarInterval"]) else "at ") + ", ".join(parts)
 
 
 def cmd_schedule(args) -> int:
@@ -1120,10 +1169,15 @@ def cmd_schedule(args) -> int:
             return 1
         return 0
     # add
+    load_recipe(args.recipe)  # a schedule that would always fail is worse than an error now
     path, plist = schedule_plist(args.name, args.recipe, args.at or [], args.every, args.days or [], args.var or [],
                                  quiet=True)
     SCHEDULE_DIR.mkdir(parents=True, exist_ok=True)
     path.write_bytes(plistlib.dumps(plist))
+    try:
+        os.chmod(path, 0o600)  # the plist can hold --var secrets
+    except OSError:
+        pass
     loaded = False if args.no_load else schedule_load(path, plist["Label"])
     print(f'{args.name}: {describe_schedule(plist)} → eviltwin run {args.recipe}'
           + (" (saved, not loaded)" if args.no_load else (" — loaded" if loaded else " — saved")))
