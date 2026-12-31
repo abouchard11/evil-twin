@@ -38,7 +38,7 @@ above alongside the Evil Twin `LICENSE`.
 - `stack/chrome/` the JXA Chrome bridge (simplified from our internal
   social-kit).
 - `bin/eviltwin` the CLI (doctor, windows, see, click, type, press, recipes,
-  console, schedules) and `recipes/`, `tests/`, `site/`, `sales/`.
+  console, schedules) and `recipes/`, `tests/`, `site/`.
 - `demo/` the demo page, `run_captcha.py`, recorder and editor scripts.
 - Everything under `docs/` and `assets/`.
 
