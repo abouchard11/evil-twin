@@ -1054,6 +1054,8 @@ def schedule_plist(name: str, recipe: str, at: list[str], every: str | None, day
 
 
 def launchctl(*args: str) -> subprocess.CompletedProcess:
+    if not shutil.which("launchctl"):  # not macOS: the plist is still written, it just can't be loaded here
+        return subprocess.CompletedProcess(["launchctl", *args], 127, "", "launchctl not found")
     return subprocess.run(["launchctl", *args], capture_output=True, text=True, timeout=30)
 
 

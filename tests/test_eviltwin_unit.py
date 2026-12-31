@@ -170,6 +170,21 @@ class ScheduleTest(unittest.TestCase):
         self.assertEqual(eviltwin.cmd_schedule(argparse.Namespace(action="remove", name="t")), 0)
         self.assertFalse(path.exists())
 
+    def test_without_launchctl_it_still_writes_and_lists(self):
+        """On Linux (CI) there is no launchctl; add/list/remove must still work."""
+        real_which = eviltwin.shutil.which
+        eviltwin.shutil.which = lambda name: None if name == "launchctl" else real_which(name)
+        try:
+            self.assertEqual(eviltwin.launchctl("print", "x").returncode, 127)
+            ns = argparse.Namespace(action="add", name="ci", recipe="r", at=["07:00"], days=None, every=None,
+                                    var=None, no_load=False)
+            self.assertEqual(eviltwin.cmd_schedule(ns), 0)
+            listing = argparse.Namespace(action="list", json=True)
+            self.assertEqual(eviltwin.cmd_schedule(listing), 0)
+            self.assertEqual(eviltwin.cmd_schedule(argparse.Namespace(action="remove", name="ci")), 0)
+        finally:
+            eviltwin.shutil.which = real_which
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
