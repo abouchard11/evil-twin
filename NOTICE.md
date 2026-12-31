@@ -18,7 +18,8 @@ Optional, not bundled:
 |---|---|---|---|
 | **Camoufox** (anti-detect browser engine for bot-walled pages) | daijro and Camoufox contributors | MPL-2.0 | <https://github.com/daijro/camoufox> |
 
-Each upstream project's own `LICENSE` file travels with its source. If you
+Each upstream project's own `LICENSE` file travels with its source below
+(`licenses/`: Freefall, cua-driver, Hermes Agent); if you
 redistribute a binary built from this repo, include the upstream MIT notices
 above alongside the Evil Twin `LICENSE`.
 
