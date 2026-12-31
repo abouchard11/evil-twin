@@ -20,3 +20,4 @@ takes/
 # Local env
 .env
 .env.local
+.firecrawl/

@@ -54,8 +54,8 @@ echo "open the console:  eviltwin serve --port 8787"
 step "4/4  Hermes wiring (manual, printed for you)"
 PROFILE="${HERMES_PROFILE:-$HOME/.hermes/profiles/ou-test}"
 cat <<EOF
-Copy the two skills into your Hermes profile:
-  cp -R "$ROOT/stack/hermes/skills/freefall-desktop-agent" "$ROOT/stack/hermes/skills/mac-screen-control" "$PROFILE/skills/"
+Copy the skills into your Hermes profile:
+  cp -R "$ROOT/stack/hermes/skills/freefall-desktop-agent" "$ROOT/stack/hermes/skills/mac-screen-control" "$ROOT/stack/hermes/skills/evil-twin" "$PROFILE/skills/"
 
 Add the Freefall MCP server (merge stack/hermes/mcp.json into the profile config.yaml):
   mcp_servers:

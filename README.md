@@ -146,6 +146,22 @@ The same recipe ships as the Hermes skill
 
 ---
 
+<a id="get-pro"></a>
+## Pro and Studio
+
+The core is free and MIT. Two paid pieces sit on top — the reasoning, evidence and numbers are in [docs/BUSINESS.md](docs/BUSINESS.md); the page is [site/index.html](site/index.html).
+
+| | What it is | Price |
+|---|---|---|
+| **Pro** | Per-Mac licence: hosted **Evil Twin Vision** for image-grid captchas (500 solves/month, no API key), recipe packs, Pro builds and priority fixes, licence key for the console + schedules | **$19/mo** or **$190/yr** — launch: **$99/yr** for the first 100 |
+| **Studio** | Done for you: we install **one workflow** on a Mac at your desk (dental insurance verification, freight carrier onboarding, county record pulls), run a 30-day pilot with a scoreboard, then keep it working | **$1,500** pilot → **$900/mo** per location |
+
+Agencies: Pro seats at $39/seat/month and 20% on engagements you bring. Start a pilot: [alex@midnightdev.dev](mailto:alex@midnightdev.dev?subject=Evil%20Twin%20Studio%20pilot).
+
+The research behind the pricing (every price read live on 2026-12-31, with sources) is in [docs/research/](docs/research/).
+
+---
+
 ## What's ours vs upstream
 
 | Patch | File | What it changes |
