@@ -1,0 +1,168 @@
+# The `eviltwin` command
+
+`install.sh` links `bin/eviltwin` into `~/.local/bin/eviltwin`. It is stdlib
+Python 3.9+ (no pip install) and talks to the cua-driver daemon, so every press
+is a **background** press: the real pointer never moves, and the Evil Twin
+cursor shows where the work is happening.
+
+```bash
+eviltwin doctor                                   # is the stack working?
+eviltwin windows --app "Google Chrome"            # pid, window_id, size, title
+eviltwin see --app Terminal --out /tmp/t.png      # the window's text + a screenshot
+eviltwin click --app "Google Chrome" --text "Submit"
+eviltwin click --app "Google Chrome" --x 480 --y 310   # window-screenshot pixels
+eviltwin type  --app "Google Chrome" "hi@example.com" --into Email
+eviltwin press --app "Google Chrome" return
+eviltwin recipes                                  # list the bundled recipes
+eviltwin run recaptcha-demo                       # run one, with a transcript
+eviltwin serve --port 8787                        # the console (browser or phone)
+```
+
+## doctor
+
+Prints one line per piece — cua-driver binary and daemon, Accessibility and
+Screen Recording, the Evil Twin cursor theme, cursor badges, the optional
+Freefall brain on `127.0.0.1:8765`, and whether a vision model key is set.
+Exit code 0 means nothing failed. `--json` gives the same rows as data.
+
+```
+eviltwin 0.2.0 — doctor
+
+  ✓  platform                 macOS 26.7.4
+  ✓  cua-driver               0.82.1 at …/cua-driver
+  ✓  cua-driver daemon        daemon up, health ok, v0.82.1
+  ✓  accessibility            Accessibility is granted.
+  ✓  screen recording         Screen Recording is granted.
+  ✓  Evil Twin cursor theme   com.midnightdev.eviltwin installed
+  ✓  cursor badges            cursor.badges = 'verbose'
+  !  Freefall brain           not running (optional — only needed for freefall_run_task / MCP)
+  ✓  vision model key         set (image-grid captcha can use a vision model)
+
+ready, with warnings.
+```
+
+## windows, see, click, type, press
+
+Every window command resolves the window the same way:
+
+| flag | meaning |
+|---|---|
+| `--app NAME` | app whose name contains NAME (the window Chrome, Terminal, …) |
+| `--title-contains TEXT` | narrow by part of the window title |
+| `--pid N` / `--window-id N` | an exact window (both, for `see`/`click`/`type`/`press`) |
+
+When several windows match, the on-screen one is used and the choice is printed
+on stderr; pass `--window-id` to pick another.
+
+- `see` prints the window's text in a tree (`- [2] AXButton "Send" [actions=[press]]`);
+  `--query robot` narrows to matching rows; `--out file.png` saves the screenshot;
+  `--limit N` caps the lines. It reads with EvilTwin's limits (100,000 elements,
+  200 levels) so big windows are not cut short.
+- `click --text LABEL` finds the element by its name (exact match wins over a
+  substring; `--role AXButton` / `AXCheckBox` / `AXTextField` narrows it;
+  `--nth N` picks among matches) and presses it with an AX action. Add
+  `--delivery-mode foreground` only when background input is refused.
+- `click --x N --y N` clicks at **pixels of that window's screenshot** (what
+  `see --out` or the console shows — not screen points). Use this for things
+  AX cannot press (reCAPTCHA image tiles, canvas buttons).
+- `type TEXT --into Label` presses the field first, then types; without
+  `--into` it types into the focused field. Background typing never steals focus.
+- `press return` / `tab` / `escape` / `space` / arrows, `--modifiers cmd,shift`.
+
+`click`, `type` and `press` exit 1 when the driver refused the input (for
+example `no_focused_text_input`), so scripts can branch on it.
+
+## Recipes
+
+A recipe is a JSON file: a target window, optional `vars`, and a list of steps.
+`eviltwin recipes` lists the ones in `recipes/`, `$EVILTWIN_RECIPES`
+(colon-separated folders) and `~/.config/eviltwin/recipes/`. `eviltwin run NAME`
+(or a path) runs one and writes a transcript to
+`~/.local/state/eviltwin/runs/<id>.json` (`--no-save` turns that off).
+
+```json
+{
+  "name": "send-a-note",
+  "title": "Fill the contact form and send it",
+  "description": "For a Chrome window at example.com/contact",
+  "session": "Evil Twin",
+  "target": { "app": "Google Chrome", "title_contains": "Contact" },
+  "vars": { "email": "you@example.com" },
+  "steps": [
+    { "type_text": { "role": "AXTextField", "name": "Email", "text": "{{email}}" } },
+    { "click": { "role": "AXButton", "name": "Send" }, "expect": [{ "text": "Thanks" }] },
+    { "wait": { "seconds": 1.5 } },
+    { "shell": { "run": "say sent" } },
+    { "log": "sent as {{email}}" }
+  ]
+}
+```
+
+### Step forms
+
+- `{"<tool>": {args}}` — any cua-driver tool (`click`, `double_click`,
+  `right_click`, `drag`, `scroll`, `set_value`, `type_text`, `press_key`,
+  `hotkey`, `invoke_menu`, `zoom`, …). Its args go to the driver as they are.
+  `click`/`type_text`/`press_key` accept `role` + `name` instead of an
+  element token: the driver looks the element up fresh for that step.
+- `{"tool": "<tool>", "args": {…}}` — the same thing, when you want the tool
+  name on its own key (handy from templates).
+- A step can carry `"expect": [{…}]` and/or `"wait_for": {…}` — the driver
+  checks them before/after the action, and a failed check fails the step.
+  `{"expect": [{"text": "Saved"}]}` on its own is a check-only step.
+- `"continue_on_error": true` on a step (or at the top of the recipe) keeps
+  going after a failure and makes the run fail at the end.
+
+### Engine steps (things one driver call cannot do)
+
+| step | what it does |
+|---|---|
+| `{"wait": {"seconds": 2}}` | pause |
+| `{"log": "message"}` | put a line in the transcript |
+| `{"window": {"app": "…", "title_contains": "…"}}` | re-pick the target window (a dialog or new tab opened) |
+| `{"captcha": {"submit_label": "Submit", "timeout": 110}}` | hand the window to `demo/run_captcha.py`: tick → read an image grid with the vision model → click tiles → VERIFY → Submit. `cells: "1,4,7"` solves a grid by hand instead of calling a model. |
+| `{"shell": {"run": "say done"}}` | run a command after the run (a notification, a webhook, a `mv`) |
+
+### Variables
+
+`{{name}}` is filled from `--var name=value` (repeatable) on top of the
+recipe's `"vars"`. `{{env:NAME}}` reads an environment variable — keep secrets
+there. A missing variable stops the run before any click, with the name in the
+error.
+
+### Exit code and output
+
+`0` only when every step passed. `--json` prints the whole transcript (window,
+per-step ok/message, notes) as one JSON object; `--quiet` prints nothing but
+the final line.
+
+## Console
+
+```bash
+eviltwin serve --port 8787            # http://127.0.0.1:8787/?token=<random>
+eviltwin serve --host 0.0.0.0 --token my-secret   # reachable on your LAN (phone)
+```
+
+A one-page dark console: the windows on this Mac, a **Look** button that shows
+a window's screenshot, the recipes as **Run** buttons, and the latest run's
+transcript (steps, ok/failed, the driver's message), updated live. It is the
+same `eviltwin` on the other end. The token is in the URL; every API call
+needs it (`?token=` or `X-EvilTwin-Token`), and anything wrong is a 401.
+
+| route | |
+|---|---|
+| `GET /api/state` | health, windows, recipes, recent runs |
+| `GET /api/shot?pid=&window_id=` | PNG screenshot of that window |
+| `POST /api/run` | `{"recipe": "name", "vars": {…}}` → starts a run, returns it |
+| `GET /api/run?id=` | that run's transcript (poll until `running` is false) |
+
+Put it on your phone by binding `0.0.0.0` on your home network or a Tailscale
+address — it is a plain HTTP server with a shared token, so do not expose it
+straight to the internet.
+
+## Tests
+
+```bash
+python3 tests/test_eviltwin_unit.py          # no driver needed (CI runs this)
+python3 tests/test_eviltwin_live.py          # builds an off-screen window and drives it
+```

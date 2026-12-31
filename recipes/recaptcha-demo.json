@@ -1,0 +1,25 @@
+{
+  "name": "recaptcha-demo",
+  "title": "Solve Google's reCAPTCHA v2 demo",
+  "description": "For a Chrome window at google.com/recaptcha/api2/demo. Ticks the box, reads an image grid with the vision model, clicks the tiles, VERIFY, Submit — with the Evil Twin cursor and the real pointer untouched.",
+  "session": "Evil Twin",
+  "target": {
+    "app": "Google Chrome",
+    "title_contains": "reCAPTCHA"
+  },
+  "vars": {
+    "submit_label": "Submit",
+    "timeout": "110"
+  },
+  "steps": [
+    {
+      "captcha": {
+        "submit_label": "{{submit_label}}",
+        "timeout": "{{timeout}}"
+      }
+    },
+    {
+      "log": "reCAPTCHA passed. The real pointer never moved."
+    }
+  ]
+}

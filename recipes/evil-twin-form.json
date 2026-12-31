@@ -1,0 +1,25 @@
+{
+  "name": "evil-twin-form",
+  "title": "Sign up on the local demo form",
+  "description": "For demo/page/index.html open in Chrome. Solves the real reCAPTCHA on the page (tick → grid → VERIFY) and clicks Create account.",
+  "session": "Evil Twin",
+  "target": {
+    "app": "Google Chrome",
+    "title_contains": "demo form"
+  },
+  "vars": {
+    "submit_label": "Create account",
+    "timeout": "110"
+  },
+  "steps": [
+    {
+      "captcha": {
+        "submit_label": "{{submit_label}}",
+        "timeout": "{{timeout}}"
+      }
+    },
+    {
+      "log": "Signed up. The real pointer never moved."
+    }
+  ]
+}

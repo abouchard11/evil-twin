@@ -1,0 +1,1091 @@
+#!/usr/bin/env python3
+"""eviltwin — let an agent use your Mac while you keep using it.
+
+One command for the stack. It talks to the cua-driver CLI that
+stack/cursor/setup-cua.sh installs, so every press is a background press:
+the real pointer never moves and the Evil Twin cursor shows where the work
+happens.
+
+  eviltwin doctor                       check the stack end to end
+  eviltwin windows --app "Google Chrome"
+  eviltwin see --app Terminal           the window's text (and a screenshot)
+  eviltwin click --app "Google Chrome" --text "Submit"
+  eviltwin type --app "Google Chrome" "hello@example.com" --into Email
+  eviltwin press --app "Google Chrome" return
+  eviltwin recipes                      list the bundled recipes
+  eviltwin run recaptcha-demo           run a recipe, with a transcript
+  eviltwin run recipes/mine.json --var email=you@example.com
+  eviltwin serve --port 8787            a small console for a browser or phone
+
+Nothing here needs a pip install: it is stdlib Python 3.9+.
+Exit code 0 means it worked.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+VERSION = "0.2.0"
+ROOT = Path(__file__).resolve().parent.parent
+SOCKET = os.path.expanduser("~/Library/Caches/cua-driver/cua-driver.sock")
+CURSOR_THEME = "com.midnightdev.eviltwin"
+DEFAULT_SESSION = "Evil Twin"
+LIMITS = {"max_elements": 100_000, "max_depth": 200, "timeout_ms": 120_000}
+STATE_DIR = Path(os.environ.get("EVILTWIN_STATE") or "~/.local/state/eviltwin").expanduser()
+# recipes/ in the repo, any folders in $EVILTWIN_RECIPES (colon-separated), then the user's own folder
+RECIPE_DIRS = ([ROOT / "recipes"]
+               + [Path(p).expanduser() for p in (os.environ.get("EVILTWIN_RECIPES") or "").split(os.pathsep) if p]
+               + [Path("~/.config/eviltwin/recipes").expanduser()])
+BATCH = 12  # driver steps per run_steps call (the driver allows 64 and 60 s)
+STEP_FLAGS = ("expect", "wait_for", "timeout_ms")  # sit next to a step, not inside its args
+ENGINE_STEPS = ("wait", "shell", "captcha", "window", "log")
+
+
+class EviltwinError(RuntimeError):
+    pass
+
+
+# --------------------------------------------------------------------------- cua-driver
+def running_driver() -> str | None:
+    """The binary behind the daemon that is actually running (whatever is on PATH may be another build)."""
+    try:
+        owner = subprocess.run(["/usr/sbin/lsof", "-t", SOCKET], capture_output=True, text=True, timeout=10)
+        pids = owner.stdout.split()
+        if not pids:
+            return None
+        files = subprocess.run(["/usr/sbin/lsof", "-a", "-p", pids[0], "-d", "txt", "-Fn"],
+                               capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    for line in files.stdout.splitlines():
+        if line.startswith("n") and line.endswith("/cua-driver"):
+            return line[1:]
+    return None
+
+
+def cua_binary() -> str:
+    driver = os.environ.get("CUA_DRIVER") or running_driver() or shutil.which("cua-driver")
+    if not driver:
+        raise EviltwinError("can't find cua-driver somewhere. Run stack/cursor/setup-cua.sh first.")
+    return driver
+
+
+def cua(tool: str, args: dict, timeout: int = 180) -> dict:
+    """One cua-driver tool call. Returns the parsed JSON payload."""
+    try:
+        proc = subprocess.run([cua_binary(), "call", tool, json.dumps(args)],
+                              capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise EviltwinError(f"cua-driver {tool} timed out after {timeout} s")
+    out = proc.stdout.strip()
+    if out:
+        try:
+            payload = json.loads(out)
+        except json.JSONDecodeError:
+            payload = None
+        if isinstance(payload, dict):
+            return payload  # run_steps answers with ok:false and exit 1; the payload is the report
+    if proc.returncode != 0:
+        raise EviltwinError(out or proc.stderr.strip() or f"{tool} failed (exit {proc.returncode})")
+    return {"text": out}
+
+
+def driver_version() -> str | None:
+    try:
+        out = subprocess.run([cua_binary(), "--version"], capture_output=True, text=True, timeout=15).stdout
+    except (OSError, subprocess.TimeoutExpired, EviltwinError):
+        return None
+    match = re.search(r"\d+\.\d+\.\d+", out)
+    return match.group(0) if match else None
+
+
+# --------------------------------------------------------------------------- windows
+def describe_window(w: dict) -> str:
+    title = w.get("title") or "(no title)"
+    return f'{w.get("app_name") or "?"} — {title} (pid {w.get("pid")}, window {w.get("window_id")})'
+
+
+def list_windows(app: str | None = None, title_contains: str | None = None,
+                 pid: int | None = None, on_screen_only: bool = False) -> list[dict]:
+    args = {}
+    if pid:
+        args["pid"] = pid
+    if on_screen_only:
+        args["on_screen_only"] = True
+    rows = cua("list_windows", args).get("windows", [])
+    if app:
+        rows = [w for w in rows if app.casefold() in str(w.get("app_name") or "").casefold()]
+    if title_contains:
+        rows = [w for w in rows if title_contains.casefold() in str(w.get("title") or "").casefold()]
+    return rows
+
+
+def pick_window(args, quiet: bool = False) -> dict:
+    """Resolve --app / --title-contains / --pid / --window-id to one window."""
+    pid = getattr(args, "pid", None)
+    window_id = getattr(args, "window_id", None)
+    if pid and window_id:
+        for w in list_windows(pid=pid):
+            if w.get("window_id") == window_id:
+                return w
+        return {"pid": pid, "window_id": window_id, "app_name": "?", "title": ""}
+    app = getattr(args, "app", None)
+    title = getattr(args, "title_contains", None)
+    if not (app or title or pid):
+        raise EviltwinError("name a window: --app NAME (or --pid PID --window-id N)")
+    rows = list_windows(app=app, title_contains=title, pid=pid)
+    if not rows:
+        known = sorted({(w.get("app_name") or "?") for w in list_windows(pid=pid) or list_windows()})
+        hint = f"windows that exist: {', '.join(known[:20])}" if known else "no windows at all"
+        raise EviltwinError(f"no window matches {app or title!r} — {hint}")
+    rows = sorted(rows, key=lambda w: (bool(w.get("is_on_screen")), w.get("z_index") or -1), reverse=True)
+    chosen = rows[0]
+    if len(rows) > 1 and not quiet:
+        print(f"eviltwin: {len(rows)} windows match; using {describe_window(chosen)} "
+              f"(pass --window-id to pick another)", file=sys.stderr)
+    return chosen
+
+
+def read_window(win: dict, session: str, query: str | None = None, elements: bool = False,
+                screenshot: bool = False, shot_path: str | None = None, timeout_ms: int | None = None) -> dict:
+    args = {"pid": win["pid"], "window_id": win["window_id"], "session": session,
+            "include_screenshot": bool(screenshot or shot_path), **LIMITS}
+    if timeout_ms:
+        args["timeout_ms"] = timeout_ms
+    if shot_path:
+        args["screenshot_out_file"] = shot_path
+    if query:
+        args["query"] = query
+    if elements:
+        args["tree_format"] = "elements"
+    return cua("get_window_state", args, timeout=150)
+
+
+def window_text(win: dict, session: str, query: str | None = None, shot_path: str | None = None) -> dict:
+    """Full text of a window (markdown tree), read with EvilTwin's own limits."""
+    state = read_window(win, session, query=query, screenshot=bool(shot_path), shot_path=shot_path)
+    if state.get("code"):
+        raise EviltwinError(f'{state.get("code")}: {state.get("suggestion") or state.get("message") or ""}'.strip())
+    return state
+
+
+# --------------------------------------------------------------------------- elements
+ROW_RE = re.compile(r'^\s*-\s*\[(\d+)\]\s+(AX\w+)\s+"(.*)"(?:\s+\[actions=.*\])?\s*$')
+TEXT_RE = re.compile(r'^\s*-\s+(AX\w+)\s+=\s+"(.*)"\s*$')
+
+
+def rows_from_state(state: dict) -> list[dict]:
+    """AX rows from either get_window_state format: elements, or the markdown tree."""
+    if state.get("elements") is not None:
+        return [e for e in state["elements"] if e.get("element_token")]
+    rows = []
+    for line in (state.get("tree_markdown") or "").splitlines():
+        m = ROW_RE.match(line)
+        if m:
+            rows.append({"element_index": int(m.group(1)), "role": m.group(2), "label": m.group(3).replace('\\"', '"'),
+                         "element_token": f'{state.get("snapshot_id")}:{m.group(1)}', "_text": m.group(3)})
+            continue
+        m = TEXT_RE.match(line)
+        if m:
+            rows.append({"element_index": None, "role": m.group(1), "label": m.group(2).replace('\\"', '"'),
+                         "value": m.group(2).replace('\\"', '"'), "_text": m.group(2)})
+    return rows
+
+
+def norm_role(role: str | None) -> str:
+    return re.sub(r"[^a-z0-9]", "", re.sub(r"^ax", "", (role or "").casefold()))
+
+
+def matching_rows(rows: list[dict], role: str | None = None, name: str | None = None) -> list[dict]:
+    """Rows that match, exact names first. A blank role matches any AX element."""
+    want_role = norm_role(role)
+    out = []
+    for r in rows:
+        got_role = norm_role(r.get("role"))
+        if want_role and want_role not in ("element", "axelement", got_role):
+            continue
+        if name:
+            needle = name.casefold()
+            words = [(r.get("label") or "").casefold(), (r.get("value") or r.get("_text") or "").casefold()]
+            if not any(needle in w for w in words):
+                continue
+            exact = any(needle == w for w in words)
+            out.append((0 if exact else 1, r))
+        else:
+            out.append((0, r))
+    return [r for _, r in sorted(out, key=lambda pair: pair[0])]
+
+
+def find_element(win: dict, session: str, name: str | None = None, role: str | None = None,
+                 nth: int = 0, query_text: bool = True) -> dict:
+    """Find one AX row by its name (and role). Errors with the candidates when it is ambiguous."""
+    state = read_window(win, session, query=name if (name and query_text) else None, elements=True)
+    rows = rows_from_state(state)
+    found = matching_rows(rows, role=role, name=name)
+    if not found and name and query_text:  # the query may have narrowed too much; look at everything
+        rows = rows_from_state(read_window(win, session, elements=True))
+        found = matching_rows(rows, role=role, name=name)
+    if not found:
+        what = " ".join(x for x in (role or "element", f'"{name}"' if name else "") if x)
+        raise EviltwinError(f"no {what} in {describe_window(win)}")
+    if nth >= len(found):
+        raise EviltwinError(f"only {len(found)} match {name!r} (asked for --nth {nth})")
+    return found[nth]
+
+
+def click_window(win: dict, session: str, text: str | None = None, role: str | None = None,
+                 nth: int = 0, x: int | None = None, y: int | None = None,
+                 delivery_mode: str = "background") -> dict:
+    args = {"pid": win["pid"], "window_id": win["window_id"], "session": session,
+            "delivery_mode": delivery_mode}
+    if x is not None and y is not None:
+        # a background pixel click wants a fresh capture of this window in this session
+        state = read_window(win, session, screenshot=True)
+        if state.get("capture_id"):
+            args["capture_id"] = state["capture_id"]
+        args.update({"x": int(x), "y": int(y)})
+    else:
+        row = find_element(win, session, name=text, role=role, nth=nth)
+        args["element_token"] = row["element_token"]
+    return cua("click", args)
+
+
+# --------------------------------------------------------------------------- recipes
+VAR_RE = re.compile(r"\{\{\s*([A-Za-z0-9_.:-]+)\s*\}\}")
+
+
+def render(value, variables: dict):
+    """Fill {{name}} (and {{env:NAME}}) through strings, lists and dicts."""
+    if isinstance(value, str):
+        def sub(m):
+            key = m.group(1)
+            if key.startswith("env:"):
+                env = key[4:]
+                if env not in os.environ:
+                    raise EviltwinError(f"recipe wants ${{{env}}} but it is not set in the environment")
+                return os.environ[env]
+            if key not in variables:
+                raise EviltwinError(f"recipe uses {{{{{key}}}}} but no --var {key}=… was given")
+            return str(variables[key])
+        return VAR_RE.sub(sub, value)
+    if isinstance(value, list):
+        return [render(v, variables) for v in value]
+    if isinstance(value, dict):
+        return {k: render(v, variables) for k, v in value.items()}
+    return value
+
+
+def recipe_paths() -> list[Path]:
+    out = []
+    for folder in RECIPE_DIRS:
+        if folder.is_dir():
+            out.extend(sorted(folder.glob("*.json")))
+    return out
+
+
+def load_recipe(name_or_path: str) -> tuple[dict, Path]:
+    p = Path(name_or_path).expanduser()
+    if p.is_file():
+        recipe = json.loads(p.read_text())
+        return recipe, p.resolve()
+    for folder in RECIPE_DIRS:
+        for candidate in (folder / f"{name_or_path}.json", folder / name_or_path):
+            if candidate.is_file():
+                return json.loads(candidate.read_text()), candidate.resolve()
+    names = ", ".join(f.stem for f in recipe_paths()) or "(none)"
+    raise EviltwinError(f"no recipe {name_or_path!r} — available: {names}")
+
+
+def compile_steps(recipe: dict, variables: dict) -> list[tuple[str, object]]:
+    """Turn recipe steps into ('driver', step) and ('engine', (name, args)) items."""
+    items: list[tuple[str, object]] = []
+    for n, raw in enumerate(recipe.get("steps") or [], 1):
+        if not isinstance(raw, dict) or not raw:
+            raise EviltwinError(f"step {n}: expected an object like {{\"click\": {{\"name\": \"Send\"}}}}")
+        step = {k: v for k, v in raw.items() if k != "note"}
+        extra = {k: step.pop(k) for k in STEP_FLAGS if k in step}
+        keep_going = bool(step.pop("continue_on_error", False))
+        if "tool" in step:  # {"tool": "click", "args": {...}}
+            tool, args = step.pop("tool"), step.pop("args", {}) or {}
+            if step:
+                raise EviltwinError(f"step {n}: unknown keys next to tool: {', '.join(sorted(step))}")
+        elif len(step) == 1:
+            tool, args = next(iter(step.items()))
+        elif not step and "expect" in extra:
+            tool, args = None, {}  # a check on its own
+        else:
+            raise EviltwinError(f"step {n}: give exactly one action per step (or tool + args): {sorted(step)}")
+        args = render(args, variables)
+        if tool in ENGINE_STEPS:
+            items.append(("engine", (tool, args or {}, extra, keep_going)))
+        elif tool is None:
+            items.append(("driver", {"expect": render(extra["expect"], variables),
+                                     **({"timeout_ms": extra["timeout_ms"]} if "timeout_ms" in extra else {})}))
+        else:
+            payload = {"tool": tool, "args": args or {}}
+            for key, val in extra.items():
+                payload[key] = render(val, variables)
+            if keep_going:
+                payload["_continue_on_error"] = True
+            items.append(("driver", payload))
+    return items
+
+
+def step_label(step: dict) -> str:
+    if "expect" in step and "tool" not in step:
+        check = step["expect"][0] if step.get("expect") else {}
+        return f"check {json.dumps(check, ensure_ascii=False)[:90]}"
+    tool = step.get("tool") or next(iter(step))
+    args = step.get("args") or step.get(tool) or {}
+    bits = [str(args["role"])] if args.get("role") else []
+    if args.get("name"):
+        bits.append(json.dumps(args["name"]))
+    if args.get("text"):
+        bits.append(json.dumps(str(args["text"])[:40]))
+    if "x" in args and "y" in args:
+        bits.append(f'{args["x"]},{args["y"]}')
+    if args.get("key"):
+        bits.append(str(args["key"]))
+    if args.get("seconds"):
+        bits.append(f'{args["seconds"]}s')
+    return f"{tool} {' '.join(bits)}".strip()
+
+
+def clip(text: str, n: int = 160) -> str:
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= n else text[: n - 1] + "…"
+
+
+class Runner:
+    """Runs a recipe against one window, one step at a time, and keeps the transcript."""
+
+    def __init__(self, recipe: dict, variables: dict, session: str = DEFAULT_SESSION,
+                 target: dict | None = None, quiet: bool = False, recount: bool = True):
+        self.recipe, self.vars, self.session, self.quiet = recipe, variables, session, quiet
+        self.target = target or recipe.get("target") or {}
+        self.keep_going = bool(recipe.get("continue_on_error"))
+        self.transcript: list[dict] = []
+        self.notes: list[str] = []
+        self.win: dict | None = None
+
+    # ---- plumbing
+    def say(self, text: str):
+        if not self.quiet:
+            print(text, flush=True)
+
+    def resolve(self, quiet: bool = False) -> dict:
+        spec = {k: self.target.get(k) for k in ("app", "title_contains", "pid", "window_id") if self.target.get(k)}
+        self.win = pick_window(argparse.Namespace(**spec), quiet=quiet or bool(self.target.get("quiet")))
+        return self.win
+
+    def out(self, entry: dict):
+        self.transcript.append(entry)
+        mark = "ok  " if entry["ok"] else "FAIL"
+        self.say(f'[{entry["n"]:>2}] {mark} {entry["step"]}' + (f' — {entry["message"]}' if entry.get("message") else ""))
+
+    # ---- one batch of driver steps
+    def run_batch(self, steps: list[dict], final: bool = False) -> bool:
+        if not steps:
+            return True
+        payload = {"session": self.session,
+                   "steps": [{k: v for k, v in s.items() if k != "_continue_on_error"} for s in steps]}
+        if self.win:
+            payload.update({"pid": self.win["pid"], "window_id": self.win["window_id"]})
+        if self.target.get("delay_ms") is not None:
+            payload["delay_ms"] = int(self.target["delay_ms"])
+        if final:
+            payload["observe"] = {}
+        result = cua("run_steps", payload, timeout=150)
+        got = result.get("steps") or []
+        all_ok = True
+        for i, step in enumerate(steps):
+            done = got[i] if i < len(got) else {}
+            if not done:
+                ok = False
+                message = "not run (an earlier step failed)" if got else str(result.get("error") or "the driver gave no steps")
+            else:
+                ok = bool(done.get("ok"))
+                message = done.get("message") or done.get("error") or ("" if ok else str(done.get("code") or ""))
+            self.out({"n": self._n(), "step": step_label(step), "ok": ok, "message": clip(message)})
+            if not ok:
+                all_ok = False
+                if not (step.get("_continue_on_error") or self.keep_going):
+                    break
+        obs = result.get("observation") or {}
+        if obs.get("summary"):
+            self.notes.append(obs["summary"])
+        return all_ok
+
+    def _n(self) -> int:
+        return len(self.transcript) + 1
+
+    # ---- the engine steps (things a single driver call cannot do)
+    def engine(self, tool: str, args: dict, extra: dict, step_index: int) -> bool:
+        if tool == "wait":
+            seconds = float(args.get("seconds") or 1)
+            time.sleep(seconds)
+            self.out({"n": self._n(), "step": f"wait {seconds:g}s", "ok": True, "message": ""})
+            return True
+        if tool == "log":
+            text = args if isinstance(args, str) else str(args.get("text") or json.dumps(args, ensure_ascii=False))
+            self.out({"n": self._n(), "step": "log", "ok": True, "message": clip(text, 300)})
+            return True
+        if tool == "window":
+            self.target = {**self.target, **{k: v for k, v in (args or {}).items() if k in
+                                             ("app", "title_contains", "pid", "window_id")}}
+            self.resolve(quiet=True)
+            self.out({"n": self._n(), "step": "window", "ok": True, "message": describe_window(self.win)})
+            return True
+        if tool == "shell":
+            cmd = args if isinstance(args, str) else args.get("run") or args.get("cmd")
+            if not cmd:
+                raise EviltwinError(f"step {step_index}: shell needs a command")
+            # shell=True on purpose: a recipe is the owner's own file, and its `shell` step is meant to
+            # run a command line exactly as written (no untrusted input is interpolated here).
+            proc = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=int(args.get("timeout") or 120)
+                                  if isinstance(args, dict) else 120)
+            ok = proc.returncode == 0
+            self.out({"n": self._n(), "step": f"shell {clip(cmd, 60)}", "ok": ok,
+                      "message": clip(proc.stdout.strip() or proc.stderr.strip() or f"exit {proc.returncode}")})
+            return ok
+        if tool == "captcha":
+            return self.captcha(args or {}, step_index)
+        raise EviltwinError(f"unknown step {tool!r}")
+
+    def captcha(self, args: dict, step_index: int) -> bool:
+        """Hand the window to demo/run_captcha.py (checkbox → grid → VERIFY → Submit)."""
+        if not self.win:
+            self.resolve()
+        script = ROOT / "demo" / "run_captcha.py"
+        if not script.is_file():
+            raise EviltwinError(f"step {step_index}: {script} is missing")
+        cmd = [sys.executable, str(script), "--pid", str(self.win["pid"]),
+               "--window-id", str(self.win["window_id"]), "--session", self.session]
+        mapping = {"timeout": "timeout", "submit_label": "submit-label", "cells": "cells",
+                   "classifier": "classifier", "click_mode": "click-mode", "click_pause": "click-pause",
+                   "step_pause": "step-pause", "submit_wait": "submit-wait", "cdp_port": "cdp-port",
+                   "title_regex": "title-regex", "url_hint": "url-hint"}
+        for key, value in args.items():
+            flag = mapping.get(key, key.replace("_", "-"))
+            if isinstance(value, bool):
+                if value:
+                    cmd.append(f"--{flag}")
+            elif value is not None:
+                cmd += [f"--{flag}", str(value)]
+        env = dict(os.environ)
+        driver_dir = str(Path(cua_binary()).parent)
+        env["PATH"] = driver_dir + os.pathsep + env.get("PATH", "")
+        timeout = float(args.get("timeout") or 110) + 90
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
+        tail = [line for line in (proc.stdout or proc.stderr or "").splitlines() if line.strip()]
+        ok = proc.returncode == 0
+        self.out({"n": self._n(), "step": "captcha (reCAPTCHA v2: checkbox → grid → VERIFY → Submit)", "ok": ok,
+                  "message": clip(tail[-1] if tail else f"exit {proc.returncode}")})
+        return ok
+
+    # ---- the whole recipe
+    def run(self) -> dict:
+        started = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+        items = compile_steps(self.recipe, self.vars)
+        self.resolve(quiet=False)
+        self.say(f'eviltwin: {self.recipe.get("title") or self.recipe.get("name") or "recipe"} → '
+                 f'{describe_window(self.win)}')
+        ok, batch = True, []
+        index = 0
+        while index < len(items):
+            kind, payload = items[index]
+            index += 1
+            if kind == "driver":
+                batch.append(payload)
+                nxt = items[index][0] if index < len(items) else None
+                if len(batch) >= BATCH or nxt != "driver":
+                    ok = self.run_batch(batch, final=(index == len(items)))
+                    batch = []
+                    if not ok and not self.keep_going:
+                        break
+            else:
+                if batch:
+                    ok = self.run_batch(batch, final=False)
+                    batch = []
+                    if not ok and not self.keep_going:
+                        break
+                tool, args, extra, _keep = payload
+                ok = self.engine(tool, args, extra, index)
+                if not ok and not self.keep_going:
+                    break
+        if batch:
+            ok = self.run_batch(batch, final=True) and ok
+        finished = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+        record = {
+            "id": time.strftime("%Y%m%d-%H%M%S") + "-" + re.sub(r"[^a-z0-9]+", "-",
+                                                                str(self.recipe.get("name") or "recipe").lower()),
+            "recipe": self.recipe.get("name"), "title": self.recipe.get("title"),
+            "window": describe_window(self.win) if self.win else None,
+            "started": started, "finished": finished, "ok": bool(ok),
+            "steps": self.transcript, "notes": self.notes[:1],
+        }
+        return record
+
+
+def save_run(record: dict) -> Path:
+    runs = STATE_DIR / "runs"
+    runs.mkdir(parents=True, exist_ok=True)
+    path = runs / f'{record["id"]}.json'
+    path.write_text(json.dumps(record, indent=2) + "\n")
+    return path
+
+
+def run_recipe(args) -> int:
+    recipe, path = load_recipe(args.recipe)
+    variables = dict(recipe.get("vars") or {})
+    for pair in args.var or []:
+        if "=" not in pair:
+            raise EviltwinError(f"--var wants key=value, got {pair!r}")
+        key, value = pair.split("=", 1)
+        variables[key] = value
+    target = dict(recipe.get("target") or {})
+    if args.pid:
+        target["pid"] = args.pid
+    if args.window_id:
+        target["window_id"] = args.window_id
+    if args.app:
+        target["app"] = args.app
+    session = args.session or recipe.get("session") or DEFAULT_SESSION
+    runner = Runner(recipe, variables, session=session, target=target, quiet=args.quiet or args.json)
+    record = runner.run()
+    if not args.no_save:
+        record["path"] = str(save_run(record))
+    if args.json:
+        print(json.dumps(record, indent=2, ensure_ascii=False))
+    elif not args.quiet:
+        print(f'eviltwin: {"PASS" if record["ok"] else "FAIL"} {record["recipe"]} — '
+              f'{sum(1 for s in record["steps"] if s["ok"])}/{len(record["steps"])} steps ok'
+              + (f', saved {record["path"]}' if record.get("path") else ""))
+    return 0 if record["ok"] else 1
+
+
+# --------------------------------------------------------------------------- doctor
+def doctor_rows() -> list[tuple[str, str, str]]:
+    """(name, pass|warn|fail, detail) for every piece of the stack."""
+    rows: list[tuple[str, str, str]] = []
+    rows.append(("platform", "pass" if sys.platform == "darwin" else "fail",
+                 f"macOS {subprocess.run(['sw_vers', '-productVersion'], capture_output=True, text=True).stdout.strip() or sys.platform}"))
+    try:
+        driver = cua_binary()
+        rows.append(("cua-driver", "pass", f"{driver_version() or '?'} at {driver}"))
+    except EviltwinError as exc:
+        rows += [("cua-driver", "fail", str(exc)), ("cursor theme", "fail", "needs cua-driver")]
+        return rows
+    try:
+        health = cua("health_report", {})
+        problems = [c["name"] for c in health.get("checks", []) if c.get("status") == "fail"]
+        status = "pass" if health.get("overall") == "ok" else ("warn" if not problems else "fail")
+        detail = f'daemon up, health {health.get("overall")}, v{health.get("driver_version") or "?"}'
+        rows.append(("cua-driver daemon", status, detail))
+        for check in health.get("checks", []):
+            if check["name"] in ("tcc_accessibility", "tcc_screen_recording"):
+                rows.append((check["name"].replace("tcc_", "").replace("_", " "), "pass" if check["status"] == "pass" else "fail",
+                             check.get("message") or check["status"]))
+    except EviltwinError as exc:
+        rows.append(("cua-driver daemon", "fail", clip(str(exc), 100) + " — start it: stack/cursor/setup-cua.sh"))
+        return rows
+    listed = subprocess.run([driver, "cursor-theme", "list"], capture_output=True, text=True, timeout=15).stdout.split()
+    rows.append(("Evil Twin cursor theme", "pass" if CURSOR_THEME in listed else "fail",
+                 "com.midnightdev.eviltwin installed" if CURSOR_THEME in listed else
+                 "missing — run stack/cursor/setup-cua.sh"))
+    try:
+        cfg = cua("get_config", {})
+        badges = (cfg.get("cursor") or {}).get("badges")
+        rows.append(("cursor badges", "pass" if badges == "verbose" else "warn",
+                     f"cursor.badges = {badges!r}" + ("" if badges == "verbose" else " (the 'Evil Twin' chip needs verbose)")))
+    except EviltwinError:
+        pass
+    try:
+        urllib.request.urlopen("http://127.0.0.1:8765/v1/session", timeout=2).read(64)
+        rows.append(("Freefall brain", "pass", "127.0.0.1:8765 up (planner + safety gate)"))
+    except (urllib.error.URLError, OSError):
+        rows.append(("Freefall brain", "warn", "not running (optional — only needed for freefall_run_task / MCP)"))
+    has_key = any(os.environ.get(k) for k in ("EVIL_TWIN_VISION_API_KEY", "OPENAI_API_KEY"))
+    rows.append(("vision model key", "pass" if has_key else "warn",
+                 "set (image-grid captcha can use a vision model)" if has_key else
+                 "EVIL_TWIN_VISION_API_KEY not set — only --cells solves an image grid"))
+    return rows
+
+
+def cmd_doctor(args) -> int:
+    rows = doctor_rows()
+    if args.json:
+        print(json.dumps([{"name": n, "status": s, "detail": d} for n, s, d in rows], indent=2))
+    else:
+        icon = {"pass": "✓", "warn": "!", "fail": "✗"}
+        print(f"eviltwin {VERSION} — doctor\n")
+        for name, status, detail in rows:
+            print(f"  {icon[status]}  {name:<24} {detail}")
+        bad = [n for n, s, _ in rows if s == "fail"]
+        warn = [n for n, s, _ in rows if s == "warn"]
+        print("\n" + ("ready — the stack works." if not bad and not warn else
+                      ("ready, with warnings." if not bad else "not ready: fix " + ", ".join(bad))))
+    return 1 if any(s == "fail" for _, s, _ in rows) else 0
+
+
+# --------------------------------------------------------------------------- simple commands
+def cmd_windows(args) -> int:
+    rows = list_windows(app=args.app, title_contains=args.title_contains, on_screen_only=not args.all)
+    if args.json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    if not rows:
+        print("no matching windows", file=sys.stderr)
+        return 1
+    for w in rows:
+        size = w.get("bounds") or {}
+        print(f'{w.get("pid"):>6}  {w.get("window_id"):>6}  {str(w.get("app_name") or ""):<18} '
+              f'{int(size.get("width") or 0)}x{int(size.get("height") or 0):<5}  {"on-screen" if w.get("is_on_screen") else "off-screen":<10}  '
+              f'{w.get("title") or ""}')
+    return 0
+
+
+def cmd_see(args) -> int:
+    win = pick_window(args)
+    session = args.session or DEFAULT_SESSION
+    if args.out:
+        Path(args.out).expanduser().parent.mkdir(parents=True, exist_ok=True)
+    state = window_text(win, session, query=args.query, shot_path=os.path.expanduser(args.out) if args.out else None)
+    if args.json:
+        slim = {k: v for k, v in state.items() if not (isinstance(v, str) and len(v) > 20000)}
+        print(json.dumps(slim, indent=2, ensure_ascii=False))
+        return 0
+    print(describe_window(win) + f'  ·  {state.get("total_element_count", "?")} elements'
+          + (f'  ·  screenshot {args.out}' if args.out else ""))
+    lines = (state.get("tree_markdown") or "").splitlines()
+    if args.limit:
+        lines = lines[: args.limit]
+    print("\n".join(lines))
+    return 0
+
+
+def cmd_click(args) -> int:
+    win = pick_window(args)
+    session = args.session or DEFAULT_SESSION
+    if args.x is not None or args.y is not None:
+        if args.x is None or args.y is None:
+            raise EviltwinError("give both --x and --y (window-screenshot pixels)")
+        result = click_window(win, session, x=args.x, y=args.y, delivery_mode=args.delivery_mode)
+    else:
+        if not args.text:
+            raise EviltwinError("give --text LABEL (an element's name) or --x/--y")
+        result = click_window(win, session, text=args.text, role=args.role, nth=args.nth,
+                              delivery_mode=args.delivery_mode)
+    print(json.dumps(result, ensure_ascii=False))
+    return 1 if (result.get("code") or result.get("effect") == "refused") else 0
+
+
+def cmd_type(args) -> int:
+    win = pick_window(args)
+    session = args.session or DEFAULT_SESSION
+    params = {"pid": win["pid"], "window_id": win["window_id"], "session": session,
+              "text": args.text, "delivery_mode": args.delivery_mode}
+    if args.into:
+        row = find_element(win, session, name=args.into, role=args.role, nth=args.nth)
+        params["element_token"] = row["element_token"]
+    result = cua("type_text", params)
+    print(json.dumps(result, ensure_ascii=False))
+    return 1 if (result.get("code") or result.get("effect") == "refused") else 0
+
+
+def cmd_press(args) -> int:
+    win = pick_window(args)
+    session = args.session or DEFAULT_SESSION
+    params = {"pid": win["pid"], "window_id": win["window_id"], "session": session, "key": args.key,
+              "delivery_mode": args.delivery_mode}
+    if args.modifiers:
+        params["modifiers"] = [m.strip() for m in args.modifiers.split(",") if m.strip()]
+    result = cua("press_key", params)
+    print(json.dumps(result, ensure_ascii=False))
+    return 1 if (result.get("code") or result.get("effect") == "refused") else 0
+
+
+def cmd_recipes(args) -> int:
+    for path in recipe_paths():
+        try:
+            recipe = json.loads(path.read_text())
+        except (OSError, json.JSONDecodeError):
+            continue
+        print(f'{path.stem:<24} {recipe.get("title") or ""}')
+        if recipe.get("description"):
+            print(f'{"":<24} {recipe["description"]}')
+    return 0
+
+
+# --------------------------------------------------------------------------- serve (console)
+PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Evil Twin Console</title>
+<style>
+:root{color-scheme:dark;--bg:#000;--card:#0a0a0a;--line:#262626;--fg:#ededed;--mut:#8f8f8f;--blue:#4F8CFF;--ok:#4ade80;--bad:#f87171;--warn:#fbbf24}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(0,0,0,.85);backdrop-filter:blur(8px);z-index:2}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}.dot.ok{background:var(--ok)}.dot.bad{background:var(--bad)}
+h1{font-size:15px;margin:0;font-weight:600;letter-spacing:-.01em}h1 span{color:var(--blue)}
+.sub{color:var(--mut);font-size:12px;margin-left:auto}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);gap:16px;padding:16px;max-width:1180px;margin:0 auto}
+@media(max-width:860px){main{grid-template-columns:1fr}}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:0 0 8px;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:10px}.row+.row{margin-top:8px;padding-top:8px;border-top:1px solid #171717}
+.grow{flex:1;min-width:0}.name{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta{color:var(--mut);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button{background:#141414;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 11px;font:inherit;font-size:12px;cursor:pointer}
+button:hover{border-color:#444}button.pri{background:var(--blue);border-color:var(--blue);color:#04122e;font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+img.shot{width:100%;border-radius:8px;border:1px solid var(--line);margin-top:8px;display:block;background:#111;min-height:60px}
+pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.step{display:flex;gap:8px;padding:3px 0}.step .n{color:var(--mut);width:24px;flex:none;text-align:right}
+.step .m{flex:1;min-width:0}.ok{color:var(--ok)}.failed{color:var(--bad)}.muted{color:var(--mut)}
+.badge{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--mut)}
+.badge.ok{color:var(--ok);border-color:#1d3b2a}.badge.bad{color:var(--bad);border-color:#4a1d1d}
+.empty{color:var(--mut);font-size:12px;padding:8px 0}
+input[type=text]{background:#0a0a0a;border:1px solid var(--line);border-radius:8px;padding:6px 9px;color:var(--fg);font:inherit;font-size:12px;width:100%}
+.sec{margin-bottom:18px}
+</style></head><body>
+<header><span class="dot" id="dot"></span><h1>Evil <span>Twin</span></h1><span class="sub" id="ver">console</span></header>
+<main>
+<div>
+  <div class="sec"><h2>Windows</h2><div id="windows"><div class="empty">loading…</div></div></div>
+  <div class="sec"><h2>Recipes</h2><div id="recipes"><div class="empty">loading…</div></div></div>
+</div>
+<div>
+  <div class="sec"><h2>Latest run</h2><div id="run" class="card"><div class="empty">nothing yet</div></div></div>
+  <div class="sec"><h2>Runs</h2><div id="runs" class="card"><div class="empty">nothing yet</div></div></div>
+</div>
+</main>
+<script>
+const T = new URLSearchParams(location.search).get('token') || '';
+const q = (p) => p + (p.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(T);
+let state = {windows: [], recipes: [], runs: []}, openRun = null, shotFor = null, poll = null;
+// every value below goes through esc() before it reaches innerHTML
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(path, opts) { const r = await fetch(q(path), opts); if (!r.ok) throw new Error(r.status); return r.json(); }
+function shot(w) {
+  const img = document.getElementById('shot');
+  if (img) img.src = q('/api/shot?pid=' + w.pid + '&window_id=' + w.window_id + '&t=' + Date.now());
+}
+function render() {
+  const ws = state.windows.map(w => `
+    <div class="card"><div class="row"><div class="grow">
+      <div class="name">${esc(w.app_name)}</div>
+      <div class="meta">${esc(w.title || '(no title)')} · ${w.width}x${w.height} · ${w.is_on_screen ? 'on-screen' : 'off-screen'}</div>
+    </div><button data-shot="${w.pid}:${w.window_id}">Look</button></div>
+    ${shotFor === w.pid + ':' + w.window_id ? `<img id="shot" class="shot" src="${q('/api/shot?pid=' + w.pid + '&window_id=' + w.window_id + '&t=' + Date.now())}">` : ''}
+    </div>`).join('') || '<div class="empty">no windows</div>';
+  document.getElementById('windows').innerHTML = ws;
+  document.querySelectorAll('[data-shot]').forEach(b => b.onclick = () => { shotFor = b.dataset.shot; render(); });
+  document.getElementById('recipes').innerHTML = state.recipes.map(r => `
+    <div class="card"><div class="row"><div class="grow"><div class="name">${esc(r.title || r.name)}</div>
+      <div class="meta">${esc(r.description || '')}</div></div>
+      <button class="pri" data-run="${esc(r.name)}">Run</button></div></div>`).join('') || '<div class="empty">no recipes in recipes/ or ~/.config/eviltwin/recipes</div>';
+  document.querySelectorAll('[data-run]').forEach(b => b.onclick = () => startRun(b.dataset.run, b));
+  const runs = state.runs.map(r => `<div class="row"><span class="badge ${r.ok ? 'ok' : (r.running ? '' : 'bad')}">${r.running ? 'running' : (r.ok ? 'passed' : 'failed')}</span>
+    <div class="grow"><div class="name">${esc(r.recipe)}</div><div class="meta">${esc(r.started || '')}</div></div>
+    <button data-open="${esc(r.id)}">Open</button></div>`).join('') || '<div class="empty">nothing yet</div>';
+  document.getElementById('runs').innerHTML = runs;
+  document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => showRun(b.dataset.open));
+  if (openRun) renderRun(openRun);
+}
+function renderRun(r) {
+  const head = `<div class="row"><span class="badge ${r.ok ? 'ok' : (r.running ? '' : 'bad')}">${r.running ? 'running' : (r.ok ? 'passed' : 'failed')}</span>
+    <div class="grow"><div class="name">${esc(r.recipe)}</div><div class="meta">${esc(r.window || '')}</div></div></div>`;
+  const steps = (r.steps || []).map(s => `<div class="step"><span class="n">${s.n}</span><span class="m ${s.ok ? 'ok' : 'failed'}">${esc(s.step)}${s.message ? ' <span class="muted">— ' + esc(s.message) + '</span>' : ''}</span></div>`).join('');
+  document.getElementById('run').innerHTML = head + (steps ? '<div style="margin-top:10px">' + steps + '</div>' : '') +
+    (r.error ? `<pre class="failed" style="margin-top:8px">${esc(r.error)}</pre>` : '');
+}
+async function showRun(id) { openRun = await api('/api/run?id=' + encodeURIComponent(id)); renderRun(openRun); }
+async function startRun(name, btn) {
+  btn.disabled = true; btn.textContent = 'Running…';
+  try { const r = await api('/api/run', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({recipe: name})});
+    openRun = r; renderRun(r); schedulePoll(); } catch (e) { btn.textContent = 'Error'; }
+  btn.disabled = false; btn.textContent = 'Run';
+}
+function schedulePoll() {
+  clearInterval(poll); poll = setInterval(async () => {
+    try { state = await api('/api/state'); document.getElementById('dot').className = 'dot ' + (state.ok ? 'ok' : 'bad');
+      document.getElementById('ver').textContent = state.version; render();
+      if (openRun) { openRun = await api('/api/run?id=' + encodeURIComponent(openRun.id)); renderRun(openRun);
+        if (!openRun.running) { clearInterval(poll); poll = setInterval(refresh, 4000); } }
+    } catch (e) { document.getElementById('dot').className = 'dot bad'; }
+  }, 1000);
+}
+async function refresh() { try { state = await api('/api/state'); document.getElementById('dot').className = 'dot ' + (state.ok ? 'ok' : 'bad');
+  document.getElementById('ver').textContent = state.version + ' · cua ' + state.cua; render(); } catch (e) { document.getElementById('dot').className = 'dot bad'; } }
+refresh(); setInterval(refresh, 4000);
+</script></body></html>
+"""
+
+
+class Console:
+    def __init__(self, session: str):
+        self.session = session
+        self.runs: dict[str, dict] = {}
+        self.lock = threading.Lock()
+
+    def state(self) -> dict:
+        try:
+            rows = list_windows(on_screen_only=False)
+            ok, cua_ver = True, driver_version()
+        except EviltwinError:
+            rows, ok, cua_ver = [], False, None
+        windows = [{"pid": w.get("pid"), "window_id": w.get("window_id"), "app_name": w.get("app_name"),
+                    "title": w.get("title") or "", "is_on_screen": bool(w.get("is_on_screen")),
+                    "width": int((w.get("bounds") or {}).get("width") or 0),
+                    "height": int((w.get("bounds") or {}).get("height") or 0)} for w in rows
+                   if (w.get("title") or w.get("is_on_screen"))][:40]
+        recipes = []
+        for path in recipe_paths():
+            try:
+                r = json.loads(path.read_text())
+                recipes.append({"name": path.stem, "title": r.get("title") or path.stem,
+                                "description": r.get("description") or ""})
+            except (OSError, json.JSONDecodeError):
+                continue
+        runs = [self.summary(r) for r in sorted(self.runs.values(), key=lambda r: r.get("seq", 0), reverse=True)[:20]]
+        return {"ok": ok, "version": VERSION, "cua": cua_ver, "session": self.session,
+                "windows": windows, "recipes": recipes, "runs": runs}
+
+    @staticmethod
+    def summary(run: dict) -> dict:
+        return {k: run.get(k) for k in ("id", "recipe", "title", "ok", "running", "started", "finished",
+                                        "window", "steps", "error")}
+
+    def start(self, name: str, variables: dict | None = None) -> dict:
+        recipe, _ = load_recipe(name)
+        rid = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(2)
+        run = {"id": rid, "seq": time.time(), "recipe": recipe.get("name") or name,
+               "title": recipe.get("title") or name, "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+               "finished": None, "ok": False, "running": True, "window": None, "steps": [], "error": None}
+        with self.lock:
+            self.runs[rid] = run
+
+        def work():
+            try:
+                merged = dict(recipe.get("vars") or {})
+                merged.update(variables or {})
+                runner = Runner(recipe, merged, session=recipe.get("session") or self.session, quiet=True)
+                record = runner.run()
+                with self.lock:
+                    run.update({"ok": record["ok"], "finished": record["finished"], "window": record["window"],
+                                "steps": record["steps"]})
+                    record["id"] = rid
+                    save_run(record)
+            except Exception as exc:  # noqa: BLE001 — the console shows whatever went wrong
+                with self.lock:
+                    run.update({"ok": False, "error": f"{type(exc).__name__}: {exc}",
+                                "finished": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+            finally:
+                with self.lock:
+                    run["running"] = False
+
+        threading.Thread(target=work, daemon=True).start()
+        return self.summary(run)
+
+
+def make_handler(console: Console, token: str, shot_dir: Path):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):  # keep the terminal clean
+            pass
+
+        def authorized(self) -> bool:
+            got = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("token", [""])[0]
+            if not got:
+                got = self.headers.get("X-EvilTwin-Token", "")
+            return secrets.compare_digest(got, token)
+
+        def send(self, code: int, body: bytes, ctype: str):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def send_json(self, code: int, payload):
+            self.send(code, json.dumps(payload, ensure_ascii=False).encode(), "application/json")
+
+        def do_GET(self):  # noqa: N802
+            url = urllib.parse.urlparse(self.path)
+            if not self.authorized():
+                return self.send(401, b"eviltwin: add ?token=... to the URL\n", "text/plain")
+            if url.path in ("/", "/index.html"):
+                return self.send(200, PAGE.encode(), "text/html; charset=utf-8")
+            if url.path == "/api/state":
+                return self.send_json(200, console.state())
+            if url.path == "/api/run":
+                rid = urllib.parse.parse_qs(url.query).get("id", [""])[0]
+                with console.lock:
+                    run = console.runs.get(rid)
+                return self.send_json(200, console.summary(run) if run else {"error": "no such run"})
+            if url.path == "/api/shot":
+                query = urllib.parse.parse_qs(url.query)
+                try:
+                    pid, wid = int(query.get("pid", ["0"])[0]), int(query.get("window_id", ["0"])[0])
+                    shot_dir.mkdir(parents=True, exist_ok=True)
+                    out = shot_dir / f"{pid}-{wid}.png"
+                    state = read_window({"pid": pid, "window_id": wid}, console.session, screenshot=True,
+                                        shot_path=str(out))
+                    if not out.is_file():
+                        return self.send_json(404, {"error": state.get("code") or "no screenshot"})
+                    return self.send(200, out.read_bytes(), "image/png")
+                except (ValueError, EviltwinError) as exc:
+                    return self.send_json(502, {"error": str(exc)})
+            return self.send(404, b"not found\n", "text/plain")
+
+        def do_POST(self):  # noqa: N802
+            url = urllib.parse.urlparse(self.path)
+            if not self.authorized():
+                return self.send_json(401, {"error": "token"})
+            if url.path == "/api/run":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    body = json.loads(self.rfile.read(length) or b"{}")
+                    result = console.start(body["recipe"], body.get("vars"))
+                    return self.send_json(200, result)
+                except (KeyError, json.JSONDecodeError, EviltwinError) as exc:
+                    return self.send_json(400, {"error": str(exc)})
+            return self.send_json(404, {"error": "not found"})
+
+    return Handler
+
+
+def cmd_serve(args) -> int:
+    token = args.token or os.environ.get("EVILTWIN_TOKEN") or secrets.token_hex(4)
+    console = Console(session=args.session or DEFAULT_SESSION)
+    handler = make_handler(console, token, STATE_DIR / "shots")
+    server = ThreadingHTTPServer((args.host, args.port), handler)
+    url = f"http://{args.host}:{server.server_address[1]}/?token={token}"
+    print(f"Evil Twin Console on {url}", flush=True)
+    print("Ctrl-C to stop", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+# --------------------------------------------------------------------------- argparse
+def add_target_args(p, windowed: bool = True):
+    p.add_argument("--app", help="app name (e.g. \"Google Chrome\") — the window to work in")
+    p.add_argument("--title-contains", help="narrow the window by part of its title")
+    p.add_argument("--pid", type=int, help="target process id")
+    p.add_argument("--window-id", type=int, help="target window id")
+    p.add_argument("--session", help=f"cua-driver session label (default: {DEFAULT_SESSION!r})")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="eviltwin", description="Let an agent use your Mac while you keep using it.",
+        epilog="The stack: cua-driver (background clicks + the Evil Twin cursor) and, optionally, "
+               "Freefall (planner + safety gate). Setup: ./install.sh — Docs: docs/AGENT-GUIDE.md",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--version", action="version", version=f"eviltwin {VERSION}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    d = sub.add_parser("doctor", help="check the stack end to end")
+    d.add_argument("--json", action="store_true")
+    d.set_defaults(func=cmd_doctor)
+
+    w = sub.add_parser("windows", help="list windows (pid, window_id, app, size, title)")
+    w.add_argument("--app", help="only apps whose name contains this")
+    w.add_argument("--title-contains", help="only titles that contain this")
+    w.add_argument("--all", action="store_true", help="include off-screen windows")
+    w.add_argument("--json", action="store_true")
+    w.set_defaults(func=cmd_windows)
+
+    s = sub.add_parser("see", help="read a window's text (and save a screenshot with --out)")
+    add_target_args(s)
+    s.add_argument("--out", help="write the window screenshot PNG here")
+    s.add_argument("--query", help="only rows containing this text")
+    s.add_argument("--limit", type=int, default=200, help="max lines to print (0 = all)")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=cmd_see)
+
+    c = sub.add_parser("click", help="press an element by name, or click at x/y (window-screenshot pixels)")
+    add_target_args(c)
+    c.add_argument("--text", help="the element's name/label (exact first, then substring)")
+    c.add_argument("--role", default=None, help="role to match, e.g. AXButton / AXCheckBox (default: any)")
+    c.add_argument("--nth", type=int, default=0, help="which match to press (0 = first)")
+    c.add_argument("--x", type=int)
+    c.add_argument("--y", type=int)
+    c.add_argument("--delivery-mode", default="background", choices=["background", "foreground"])
+    c.set_defaults(func=cmd_click)
+
+    t = sub.add_parser("type", help="type text into a window (background, no focus steal)")
+    add_target_args(t)
+    t.add_argument("text")
+    t.add_argument("--into", help="click this field first (its name/label)")
+    t.add_argument("--role", default=None)
+    t.add_argument("--nth", type=int, default=0)
+    t.add_argument("--delivery-mode", default="background", choices=["background", "foreground"])
+    t.set_defaults(func=cmd_type)
+
+    k = sub.add_parser("press", help="press one key (return, tab, escape, …)")
+    add_target_args(k)
+    k.add_argument("key")
+    k.add_argument("--modifiers", help="comma list: cmd,shift,option,ctrl")
+    k.add_argument("--delivery-mode", default="background", choices=["background", "foreground"])
+    k.set_defaults(func=cmd_press)
+
+    r = sub.add_parser("recipes", help="list the recipes it can run")
+    r.set_defaults(func=cmd_recipes)
+
+    rr = sub.add_parser("run", help="run a JSON recipe (name from recipes/, or a path)")
+    rr.add_argument("recipe")
+    rr.add_argument("--var", action="append", metavar="key=value", help="fill {{key}} in the recipe")
+    rr.add_argument("--app", help="override the recipe's target app")
+    rr.add_argument("--pid", type=int)
+    rr.add_argument("--window-id", type=int)
+    rr.add_argument("--session")
+    rr.add_argument("--json", action="store_true", help="print the full transcript as JSON")
+    rr.add_argument("--quiet", action="store_true", help="no step lines on stdout")
+    rr.add_argument("--no-save", action="store_true", help="don't write a transcript under the state dir")
+    rr.set_defaults(func=run_recipe)
+
+    sv = sub.add_parser("serve", help="open a small web console (windows, recipes, run history)")
+    sv.add_argument("--host", default="127.0.0.1", help="bind address (default: 127.0.0.1; use 0.0.0.0 for your LAN)")
+    sv.add_argument("--port", type=int, default=8787)
+    sv.add_argument("--token", help="access token (default: $EVILTWIN_TOKEN or a random one)")
+    sv.add_argument("--session")
+    sv.set_defaults(func=cmd_serve)
+    return parser
+
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        return args.func(args)
+    except EviltwinError as exc:
+        print(f"eviltwin: {exc}", file=sys.stderr)
+        return 1
+    except subprocess.TimeoutExpired as exc:
+        print(f"eviltwin: timed out ({exc})", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())

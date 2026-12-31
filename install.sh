@@ -31,18 +31,27 @@ done
 
 step() { printf '\n========== %s\n' "$1"; }
 
-step "1/3  Freefall + patches + brain + LaunchAgent"
+step "1/4  Freefall + patches + brain + LaunchAgent"
 # shellcheck disable=SC2086
 "$ROOT/stack/freefall/install-freefall.sh" --dir "$FREEFALL_DIR" $FREEFALL_ARGS
 
 if [ "$DO_CUA" = 1 ]; then
-  step "2/3  cua-driver (blue agent cursor)"
+  step "2/4  cua-driver (blue agent cursor)"
   sh "$ROOT/stack/cursor/setup-cua.sh"
 else
-  step "2/3  cua-driver skipped (--no-cua)"
+  step "2/4  cua-driver skipped (--no-cua)"
 fi
 
-step "3/3  Hermes wiring (manual, printed for you)"
+step "3/4  eviltwin CLI"
+mkdir -p "$HOME/.local/bin"
+ln -sf "$ROOT/bin/eviltwin" "$HOME/.local/bin/eviltwin"
+echo "linked: $HOME/.local/bin/eviltwin -> $ROOT/bin/eviltwin"
+echo "check the stack:   eviltwin doctor"
+echo "see a window:      eviltwin see --app Terminal"
+echo "run a recipe:      eviltwin run recaptcha-demo"
+echo "open the console:  eviltwin serve --port 8787"
+
+step "4/4  Hermes wiring (manual, printed for you)"
 PROFILE="${HERMES_PROFILE:-$HOME/.hermes/profiles/ou-test}"
 cat <<EOF
 Copy the two skills into your Hermes profile:

@@ -102,6 +102,25 @@ Run `./install.sh --help` for the flags (`--freefall-dir`, `--brain-only`, `--no
 
 ---
 
+## The `eviltwin` command
+
+`install.sh` links `bin/eviltwin` into `~/.local/bin/eviltwin`. One command for the whole stack — stdlib Python, nothing to pip install:
+
+```bash
+eviltwin doctor                              # is the stack working? one line per piece
+eviltwin see --app Terminal --out /tmp/t.png # a window's text and screenshot
+eviltwin click --app "Google Chrome" --text "Submit"
+eviltwin type  --app "Google Chrome" "hi@example.com" --into Email
+eviltwin run recaptcha-demo                  # a JSON recipe, with a transcript
+eviltwin serve --port 8787                   # a console for your browser or phone
+```
+
+- **Recipes** are JSON: a target window, vars, and steps (`click`, `type_text`, `press_key`, `expect`, `wait`, `captcha`, `shell`, …). The bundled `recipes/recaptcha-demo.json` and `recipes/evil-twin-form.json` solve the real reCAPTCHA end to end; `recipes/` is yours to fill. Steps go through the driver in batches, a failed `expect` stops the run, and every run is written to `~/.local/state/eviltwin/runs/`.
+- **The console** (`eviltwin serve`) lists the Mac's windows, shows a screenshot on demand, runs any recipe with one button, and streams the transcript — from a browser or a phone on your network.
+- Full reference: [docs/CLI.md](docs/CLI.md).
+
+---
+
 ## Use it from an agent session
 
 If an agent is told "use Evil Twin" on this Mac: **read
@@ -135,7 +154,7 @@ The same recipe ships as the Hermes skill
 | Jev images header | `stack/freefall/patches/0003-*.patch` | Sends `TypeSafe-Danger-Zone-Images: true` when the Jev decider gets a screenshot; TypeSafe otherwise refuses the request with 400. |
 | `always_ask` switch *(optional, v0.3.1 only)* | `stack/freefall/evil-twin-0.3.1-always-ask.patch` | `always_ask = false` lets `confirmations = false` skip the forced credential/signature/payment asks too. Quit and close still ask. |
 
-Plus: the cua-driver cursor setup, the Hermes MCP entry + skills, the Chrome JXA bridge, the demo page, `run_captcha.py`, recorder/editor scripts.
+Plus: the cua-driver cursor setup, the Hermes MCP entry + skills, the Chrome JXA bridge, the demo page, `run_captcha.py`, recorder/editor scripts, the `eviltwin` CLI (`bin/eviltwin`), the bundled `recipes/`, and the tests under `tests/`.
 
 We stay on **v0.2.0 + patches** because Freefall 0.2.0's 756-line safety gate treats `confirmations = false` as "only quit/close ask", which is what lets the agent type a sign-in and submit a form without a human in the loop. The `always_ask` patch brings the same behaviour to v0.3.1. The same changes are open upstream as review-hardened PRs ([#2890](https://github.com/walidboulanouar/freefall/pull/2890) changed rects, [#2891](https://github.com/walidboulanouar/freefall/pull/2891) idle CPU + screenshot reuse, [#3011](https://github.com/walidboulanouar/freefall/pull/3011) capture recovery) — see [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md#upstream-status-of-the-patches-better-versions-exist-on-github).
 
