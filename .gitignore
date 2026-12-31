@@ -21,3 +21,11 @@ takes/
 .env
 .env.local
 .firecrawl/
+
+# GTM & strategy live in the private evil-twin-gtm repo (not public)
+sales/
+docs/BUSINESS.md
+docs/research/
+docs/reviews/
+docs/LAUNCH.md
+docs/PLAN-2026-12-27.md

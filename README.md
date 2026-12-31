@@ -150,7 +150,7 @@ The same recipe ships as the Hermes skill
 <a id="get-pro"></a>
 ## Pro and Studio
 
-The core is free and MIT. Two paid pieces sit on top — the reasoning, evidence and numbers are in [docs/BUSINESS.md](docs/BUSINESS.md); the page is [site/index.html](site/index.html) (live at <https://evil-twin-lilac.vercel.app>).
+The core is free and MIT. Two paid pieces sit on top — the page is [site/index.html](site/index.html) (live at <https://evil-twin-lilac.vercel.app>).
 
 | | What it is | Price |
 |---|---|---|
@@ -161,7 +161,9 @@ Buy Pro: [$99/yr launch](https://buy.stripe.com/dRmbJ14EieK97iK8MM08g0B) · [$19
 
 Agencies: 20% on engagements you bring. Start a pilot: [alex@midnightdev.dev](mailto:alex@midnightdev.dev?subject=Evil%20Twin%20Studio%20pilot) or [book 15 minutes](https://calendly.com/alex-midnightdev/30min).
 
-The research behind the pricing (every price read live on 2026-12-31, with sources) is in [docs/research/](docs/research/).
+**What stays private:** the hosted **Evil Twin Vision** classifier, the paid recipe packs and the done-for-you Studio work are separate from this repo — the MIT core does not include them. The clip in `assets/` is the demo the repo ships with.
+
+Contributions: see [CLA.md](CLA.md) (`Signed-off-by` sign-off, Apache-style licence).
 
 ---
 
