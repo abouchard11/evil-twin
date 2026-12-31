@@ -117,6 +117,7 @@ eviltwin serve --port 8787                   # a console for your browser or pho
 
 - **Recipes** are JSON: a target window, vars, and steps (`click`, `type_text`, `press_key`, `expect`, `wait`, `captcha`, `shell`, …). The bundled `recipes/recaptcha-demo.json` and `recipes/evil-twin-form.json` solve the real reCAPTCHA end to end; `recipes/` is yours to fill. Steps go through the driver in batches, a failed `expect` stops the run, and every run is written to `~/.local/state/eviltwin/runs/`.
 - **The console** (`eviltwin serve`) lists the Mac's windows, shows a screenshot on demand, runs any recipe with one button, and streams the transcript — from a browser or a phone on your network.
+- **Schedules** (`eviltwin schedule add … --at 08:30`) put a recipe on a launchd timetable: daily, on chosen weekdays, or every N minutes. It runs while you're away; the Mac stays yours.
 - Full reference: [docs/CLI.md](docs/CLI.md).
 
 ---

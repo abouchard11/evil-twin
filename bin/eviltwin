@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import plistlib
 import re
 import secrets
 import shutil
@@ -986,6 +987,148 @@ def cmd_serve(args) -> int:
     return 0
 
 
+# --------------------------------------------------------------------------- schedule (launchd)
+SCHEDULE_DIR = Path("~/Library/LaunchAgents").expanduser()
+LOG_DIR = Path("~/Library/Logs").expanduser()
+DAYS = {"sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6}
+
+
+def parse_every(text: str) -> int:
+    """'30m', '2h', '1d' or plain seconds → seconds."""
+    match = re.fullmatch(r"(\d+)\s*([smhd]?)", str(text).strip().lower())
+    if not match or int(match.group(1)) <= 0:
+        raise EviltwinError(f"--every wants something like 30m, 2h, 1d or seconds; got {text!r}")
+    return int(match.group(1)) * {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}[match.group(2)]
+
+
+def parse_at(text: str) -> tuple[int, int]:
+    match = re.fullmatch(r"(\d{1,2}):(\d{2})", str(text).strip())
+    if not match or int(match.group(1)) > 23 or int(match.group(2)) > 59:
+        raise EviltwinError(f"--at wants 24-hour HH:MM (e.g. 8:30 or 17:00); got {text!r}")
+    return int(match.group(1)), int(match.group(2))
+
+
+def schedule_id(name: str) -> tuple[str, str, Path]:
+    slug = re.sub(r"[^a-z0-9]+", "-", str(name).lower()).strip("-") or "job"
+    label = f"dev.midnightdev.eviltwin.{slug}"
+    return slug, label, SCHEDULE_DIR / f"{label}.plist"
+
+
+def schedule_plist(name: str, recipe: str, at: list[str], every: str | None, days: list[str],
+                   variables: list[str], quiet: bool) -> tuple[Path, dict]:
+    """The LaunchAgent for one recipe. Pure: writes nothing, so tests can look at it."""
+    slug, label, path = schedule_id(name)
+    args = [sys.executable, str(Path(__file__).resolve()), "run", recipe]
+    if quiet:
+        args.append("--quiet")
+    for pair in variables:
+        args += ["--var", pair]
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin"), "HOME": os.environ.get("HOME", ""),
+           "EVILTWIN_STATE": str(STATE_DIR)}
+    if os.environ.get("EVILTWIN_RECIPES"):
+        env["EVILTWIN_RECIPES"] = os.environ["EVILTWIN_RECIPES"]
+    log = LOG_DIR / f"eviltwin-{slug}.log"
+    plist = {"Label": label, "ProgramArguments": args, "WorkingDirectory": str(ROOT), "EnvironmentVariables": env,
+             "RunAtLoad": False, "StandardOutPath": str(log), "StandardErrorPath": str(log)}
+    weekdays = []
+    for day in days:
+        key = day.strip().lower()[:3]
+        if key not in DAYS:
+            raise EviltwinError(f"--days wants mon,tue,wed,thu,fri,sat,sun; got {day!r}")
+        weekdays.append(DAYS[key])
+    if at:
+        calendar = []
+        for clock in at:
+            hour, minute = parse_at(clock)
+            for weekday in weekdays or [None]:
+                entry = {"Hour": hour, "Minute": minute}
+                if weekday is not None:
+                    entry["Weekday"] = weekday
+                calendar.append(entry)
+        plist["StartCalendarInterval"] = calendar
+    elif every:
+        plist["StartInterval"] = parse_every(every)
+    else:
+        raise EviltwinError("say when: --at 08:30 (daily, or with --days mon,wed) or --every 2h")
+    return path, plist
+
+
+def launchctl(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["launchctl", *args], capture_output=True, text=True, timeout=30)
+
+
+def schedule_load(path: Path, label: str, quiet: bool = False) -> bool:
+    domain, service = f"gui/{os.getuid()}", f"gui/{os.getuid()}/{label}"
+    launchctl("bootout", service)
+    done = launchctl("bootstrap", domain, str(path))
+    if done.returncode != 0 and not quiet:
+        print(f"eviltwin: saved the job but launchctl did not load it ({done.stderr.strip() or done.stdout.strip()}); "
+              f"it will load at next login, or run: launchctl bootstrap {domain} \\\"{path}\\\"", file=sys.stderr)
+    return done.returncode == 0
+
+
+def schedule_loaded(label: str) -> bool:
+    return launchctl("print", f"gui/{os.getuid()}/{label}").returncode == 0
+
+
+def describe_schedule(plist: dict) -> str:
+    if plist.get("StartInterval"):
+        return f"every {plist['StartInterval']} s"
+    parts = []
+    names = {v: k for k, v in DAYS.items()}
+    for entry in plist.get("StartCalendarInterval") or []:
+        when = f'{entry.get("Hour", 0):02d}:{entry.get("Minute", 0):02d}'
+        day = names.get(entry.get("Weekday"))
+        parts.append(f"{day} {when}" if day else when)
+    return "daily at " + ", ".join(parts) if parts else "?"
+
+
+def cmd_schedule(args) -> int:
+    if args.action == "list":
+        found = sorted(SCHEDULE_DIR.glob("dev.midnightdev.eviltwin.*.plist"))
+        rows = []
+        for path in found:
+            try:
+                plist = plistlib.loads(path.read_bytes())
+            except (OSError, plistlib.InvalidFileException):
+                continue
+            argv = plist.get("ProgramArguments") or []
+            recipe = argv[argv.index("run") + 1] if "run" in argv else "?"
+            rows.append({"name": plist["Label"].rsplit(".", 1)[1], "label": plist["Label"],
+                         "schedule": describe_schedule(plist), "recipe": recipe,
+                         "loaded": schedule_loaded(plist["Label"]), "plist": str(path)})
+        if args.json:
+            print(json.dumps(rows, indent=2))
+            return 0
+        if not rows:
+            print("no eviltwin schedules — add one: eviltwin schedule add NAME --recipe RECIPE --at 08:30")
+            return 0
+        for row in rows:
+            print(f'{row["name"]:<16} {row["schedule"]:<28} {row["recipe"]:<22} '
+                  f'{"loaded" if row["loaded"] else "not loaded":<11} {row["plist"]}')
+        return 0
+    if args.action == "remove":
+        slug, label, path = schedule_id(args.name)
+        launchctl("bootout", f"gui/{os.getuid()}/{label}")
+        if path.is_file():
+            path.unlink()
+            print(f"removed {args.name} ({path})")
+        else:
+            print(f"no schedule named {args.name}", file=sys.stderr)
+            return 1
+        return 0
+    # add
+    path, plist = schedule_plist(args.name, args.recipe, args.at or [], args.every, args.days or [], args.var or [],
+                                 quiet=True)
+    SCHEDULE_DIR.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(plistlib.dumps(plist))
+    loaded = False if args.no_load else schedule_load(path, plist["Label"])
+    print(f'{args.name}: {describe_schedule(plist)} → eviltwin run {args.recipe}'
+          + (" (saved, not loaded)" if args.no_load else (" — loaded" if loaded else " — saved")))
+    print(f"log: {plist['StandardOutPath']}")
+    return 0
+
+
 # --------------------------------------------------------------------------- argparse
 def add_target_args(p, windowed: bool = True):
     p.add_argument("--app", help="app name (e.g. \"Google Chrome\") — the window to work in")
@@ -1070,6 +1213,24 @@ def build_parser() -> argparse.ArgumentParser:
     sv.add_argument("--token", help="access token (default: $EVILTWIN_TOKEN or a random one)")
     sv.add_argument("--session")
     sv.set_defaults(func=cmd_serve)
+
+    sc = sub.add_parser("schedule", help="run a recipe on a timetable (launchd LaunchAgent)")
+    scsub = sc.add_subparsers(dest="action", required=True)
+    scl = scsub.add_parser("list", help="list the schedules")
+    scl.add_argument("--json", action="store_true")
+    scl.set_defaults(func=cmd_schedule)
+    sca = scsub.add_parser("add", help="add (or replace) a schedule")
+    sca.add_argument("name", help="a short name for the job (e.g. morning-leads)")
+    sca.add_argument("--recipe", required=True, help="recipe name or path")
+    sca.add_argument("--at", action="append", metavar="HH:MM", help="time(s) of day, 24-hour (repeatable)")
+    sca.add_argument("--days", action="append", metavar="DAY", help="limit --at to these days (mon,tue,…)")
+    sca.add_argument("--every", metavar="N[s|m|h|d]", help="instead of --at: repeat every 30m / 2h / 1d")
+    sca.add_argument("--var", action="append", metavar="key=value", help="a recipe variable")
+    sca.add_argument("--no-load", action="store_true", help="write the file only (loads at next login)")
+    sca.set_defaults(func=cmd_schedule)
+    scr = scsub.add_parser("remove", help="remove a schedule")
+    scr.add_argument("name")
+    scr.set_defaults(func=cmd_schedule)
     return parser
 
 

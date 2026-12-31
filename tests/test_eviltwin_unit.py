@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for bin/eviltwin that need no driver — run anywhere (CI included)."""
 
+import argparse
 import importlib.util
 import json
 import os
@@ -118,6 +119,56 @@ class LabelTest(unittest.TestCase):
                          'click AXButton "Send"')
         self.assertEqual(eviltwin.step_label({"tool": "type_text", "args": {"text": "hi"}}), 'type_text "hi"')
         self.assertIn("click", eviltwin.step_label({"tool": "click", "args": {"x": 1, "y": 2}}))
+
+
+class ScheduleTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old = eviltwin.SCHEDULE_DIR, eviltwin.LOG_DIR
+        eviltwin.SCHEDULE_DIR = pathlib.Path(self.tmp.name) / "LaunchAgents"
+        eviltwin.LOG_DIR = pathlib.Path(self.tmp.name) / "Logs"
+
+    def tearDown(self):
+        eviltwin.SCHEDULE_DIR, eviltwin.LOG_DIR = self.old
+        self.tmp.cleanup()
+
+    def test_daily_plist(self):
+        path, plist = eviltwin.schedule_plist("morning-leads", "daily", ["08:30"], None, [], ["x=1"], quiet=True)
+        self.assertEqual(plist["Label"], "dev.midnightdev.eviltwin.morning-leads")
+        self.assertEqual(path.name, "dev.midnightdev.eviltwin.morning-leads.plist")
+        self.assertEqual(plist["StartCalendarInterval"], [{"Hour": 8, "Minute": 30}])
+        argv = plist["ProgramArguments"]
+        self.assertEqual(argv[argv.index("run") + 1], "daily")
+        self.assertIn("--var", argv)
+        self.assertIn("x=1", argv)
+        self.assertEqual(plist["WorkingDirectory"], str(eviltwin.ROOT))
+        self.assertEqual(eviltwin.describe_schedule(plist), "daily at 08:30")
+
+    def test_weekdays_and_intervals(self):
+        _, plist = eviltwin.schedule_plist("wk", "r", ["09:00"], None, ["mon", "wed"], [], True)
+        self.assertEqual(plist["StartCalendarInterval"],
+                         [{"Hour": 9, "Minute": 0, "Weekday": 1}, {"Hour": 9, "Minute": 0, "Weekday": 3}])
+        self.assertEqual(eviltwin.schedule_plist("ev", "r", [], "2h", [], [], True)[1]["StartInterval"], 7200)
+        self.assertEqual(eviltwin.schedule_plist("ev2", "r", [], "30m", [], [], True)[1]["StartInterval"], 1800)
+        self.assertEqual(eviltwin.describe_schedule({"StartInterval": 900}), "every 900 s")
+
+    def test_bad_times_are_explained(self):
+        for kwargs in ({}, {"at": ["25:00"]}, {"every": "soon"}, {"at": ["08:00"], "days": ["funday"]}):
+            args = {"at": [], "every": None, "days": []}
+            args.update(kwargs)
+            with self.assertRaises(eviltwin.EviltwinError):
+                eviltwin.schedule_plist("x", "r", args["at"], args["every"], args["days"], [], True)
+
+    def test_add_list_remove(self):
+        ns = argparse.Namespace(action="add", name="t", recipe="r", at=["08:00"], days=None, every=None,
+                                var=None, no_load=True)
+        self.assertEqual(eviltwin.cmd_schedule(ns), 0)
+        path = eviltwin.SCHEDULE_DIR / "dev.midnightdev.eviltwin.t.plist"
+        self.assertTrue(path.is_file())
+        listing = argparse.Namespace(action="list", json=True)
+        self.assertEqual(eviltwin.cmd_schedule(listing), 0)
+        self.assertEqual(eviltwin.cmd_schedule(argparse.Namespace(action="remove", name="t")), 0)
+        self.assertFalse(path.exists())
 
 
 if __name__ == "__main__":

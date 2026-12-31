@@ -160,6 +160,27 @@ Put it on your phone by binding `0.0.0.0` on your home network or a Tailscale
 address — it is a plain HTTP server with a shared token, so do not expose it
 straight to the internet.
 
+## Schedule
+
+A recipe can run on a timetable — launchd does the timing, so it works while
+you're away (the Mac must be awake; launchd starts it at the next chance after
+sleep).
+
+```bash
+eviltwin schedule add morning-leads --recipe daily-leads --at 08:30
+eviltwin schedule add weekday-report --recipe report --at 09:00 --days mon,wed,fri
+eviltwin schedule add watch --recipe check-inbox --every 2h
+eviltwin schedule list
+eviltwin schedule remove morning-leads
+```
+
+Each job is a LaunchAgent at
+`~/Library/LaunchAgents/dev.midnightdev.eviltwin.<name>.plist`; it is loaded
+straight away and again at every login. The recipe's own output goes to
+`~/Library/Logs/eviltwin-<name>.log` and its transcript to the usual runs
+folder. `--var key=value` stores a variable in the job. `--no-load` writes the
+file without loading it (it loads at next login).
+
 ## Tests
 
 ```bash
