@@ -152,7 +152,7 @@ The same recipe ships as the Hermes skill
 <a id="get-pro"></a>
 ## Pro and Studio
 
-The core is free and MIT. Two paid pieces sit on top — the page is [site/index.html](site/index.html) (live at <https://evil-twin-lilac.vercel.app>).
+The core is free and MIT. Two paid pieces sit on top — the page is [site/index.html](site/index.html) (live at <https://eviltwin.midnightdev.dev>).
 
 | | What it is | Price |
 |---|---|---|
