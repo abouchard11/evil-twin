@@ -147,7 +147,13 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:22px 0}
 .cap-cursor .rip{position:absolute;left:-9px;top:-9px;width:40px;height:40px;border-radius:50%;border:2px solid rgba(79,140,255,.9);opacity:0}
 .cap-cursor.tap .rip{animation:rip .45s ease-out}
 @keyframes rip{0%{opacity:.9;transform:scale(.3)}100%{opacity:0;transform:scale(1.25)}}
-@media(prefers-reduced-motion:reduce){.cap-cursor{transition:none}}
+.demo-wrap{width:100%;max-width:360px;margin-left:auto}
+@media(max-width:880px){.demo-wrap{margin:auto}}
+.demo-controls{display:flex;justify-content:center;gap:8px;margin-top:12px}
+.demo-controls button{min-height:44px;padding:0 16px;background:#121212;border:1px solid #444;color:white;font:inherit;font-size:14px;font-weight:600;border-radius:10px;cursor:pointer}
+.demo-controls button:focus-visible{outline:2px solid #4f8cff}
+.cap:not(.playing) *{transition:none!important;animation:none!important}
+.cap:not(.playing) .cap-cursor{visibility:hidden}
 /* copyable command strip */
 .cmdwrap{display:flex;align-items:center;gap:8px;max-width:100%;margin-bottom:14px}
 .cmdwrap .cmd{flex:1;min-width:0;margin:0}
@@ -210,6 +216,7 @@ details.picker[open]>summary{border-bottom:1px solid var(--line)}
         </div>
       </div>
 
+      <div class="demo-wrap">
       <div class="cap" id="cap" role="img" aria-label="Animated demo: the blue Evil Twin cursor ticks the reCAPTCHA checkbox, selects the bicycle squares, then clicks VERIFY.">
         <div class="cap-row"><span class="chk" id="chk"></span><span class="rl">I'm not a robot</span><span class="rc"><b>reCAPTCHA</b>Evil Twin demo</span></div>
         <div class="cap-grid" id="capGrid">
@@ -225,6 +232,11 @@ details.picker[open]>summary{border-bottom:1px solid var(--line)}
         </div>
         <button class="cap-verify" id="capVerify" type="button" tabindex="-1">VERIFY</button>
         <span class="cap-cursor" id="capCursor"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M18 6 L18 88 L38 68 L52 98 L66 91 L52 61 L80 61 Z" fill="#4F8CFF" stroke="#EAF2FF" stroke-width="7" stroke-linejoin="round"/></svg><i class="rip"></i></span>
+      </div>
+      <div class="demo-controls">
+        <button type="button" id="demoReplay" aria-controls="cap">Replay demo</button>
+        <button type="button" id="demoStop" aria-controls="cap">Stop</button>
+      </div>
       </div>
     </div>
 
@@ -423,16 +435,15 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
       verify = document.getElementById('capVerify'), cursor = document.getElementById('capCursor');
   var tiles = [].slice.call(grid.querySelectorAll('.tile'));
   var picks = [0, 2, 4, 6, 8];
-  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var motion = matchMedia('(prefers-reduced-motion: reduce)');
+  var replay = document.getElementById('demoReplay'), stop = document.getElementById('demoStop');
+  var timer, stopped = false, visible = !window.IntersectionObserver;
 
   function doneState(){
     chk.classList.add('on'); grid.classList.add('show');
     picks.forEach(function(i){ tiles[i].classList.add('on'); });
     verify.classList.add('done'); verify.textContent = 'Verification Success... Hooray!';
   }
-  if(reduce){ doneState(); return; }
-
-  function wait(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
   function move(el){
     var r = cap.getBoundingClientRect(), b = el.getBoundingClientRect();
     cursor.style.left = (b.left - r.left + b.width / 2 - 5) + 'px';
@@ -449,22 +460,58 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
     grid.classList.remove('show');
     verify.classList.remove('done'); verify.textContent = 'VERIFY';
   }
-  (function loop(){
+  function rest(){
+    clearTimeout(timer);
+    cap.classList.remove('playing');
+    doneState();
+    replay.textContent = 'Play demo';
+    stop.hidden = true;
+  }
+  function play(){
+    clearTimeout(timer);
+    replay.textContent = 'Replay demo';
+    stop.hidden = false;
+    cap.classList.add('playing');
     reset();
     move(chk);
-    wait(900).then(function(){ tap(chk); return wait(480); })
-      .then(function(){ grid.classList.add('show'); return wait(650); })
-      .then(function(){
-        return picks.reduce(function(p, i){
-          return p.then(function(){ move(tiles[i]); return wait(420); })
-                  .then(function(){ tap(tiles[i]); return wait(170); });
-        }, Promise.resolve());
-      })
-      .then(function(){ move(verify); return wait(420); })
-      .then(function(){ tap(verify); return wait(650); })
-      .then(function(){ verify.classList.add('done'); verify.textContent = 'Verification Success... Hooray!'; return wait(2800); })
-      .then(loop);
-  })();
+    var steps = [
+      [900, function(){ tap(chk); }],
+      [480, function(){ grid.classList.add('show'); }]
+    ];
+    picks.forEach(function(i, index){
+      steps.push([index ? 170 : 650, function(){ move(tiles[i]); }],
+                 [420, function(){ tap(tiles[i]); }]);
+    });
+    steps.push([170, function(){ move(verify); }],
+               [420, function(){ tap(verify); }],
+               [650, doneState]);
+    function next(){
+      if(!steps.length){
+        if(motion.matches) rest();
+        else timer = setTimeout(play, 2800);
+        return;
+      }
+      var step = steps.shift();
+      timer = setTimeout(function(){ step[1](); next(); }, step[0]);
+    }
+    next();
+  }
+  function sync(){
+    if(visible && !document.hidden && !motion.matches && !stopped) play();
+    else rest();
+  }
+  replay.onclick = function(){ stopped = false; play(); };
+  stop.onclick = function(){ stopped = true; rest(); replay.focus({preventScroll:true}); };
+  document.addEventListener('visibilitychange', sync);
+  motion.addListener(sync);
+  sync();
+  if(window.IntersectionObserver){
+    new IntersectionObserver(function(entries){
+      var entry = entries[entries.length - 1];
+      var inView = entry.intersectionRatio >= 0.4;
+      if(inView !== visible){ visible = inView; sync(); }
+    }, {threshold:0.4}).observe(cap);
+  }
 
   [].forEach.call(document.querySelectorAll('.copy'), function(b){
     b.addEventListener('click', function(){
