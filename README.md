@@ -10,6 +10,8 @@ A second, visible cursor that works the same desktop you're typing in — and ne
 
 [60 s MP4 (1920×1080)](assets/evil-twin.mp4) · [poster](assets/poster.png) · [assets/README.md](assets/README.md)
 
+Newer: [43 s DNS demo](https://eviltwin.midnightdev.dev/assets/share/evil-twin-dns-demo-16x9.mp4) — the blue cursor adds a real DNS record in a signed-in dashboard while the real pointer keeps typing. Site: <https://eviltwin.midnightdev.dev>
+
 In the take: left, Chrome + the blue agent cursor solving a real reCAPTCHA v2; right, a text window where the real pointer keeps typing. The pointer never moves.
 
 ```bash
@@ -256,6 +258,6 @@ See [NOTICE.md](NOTICE.md) for the full texts.
 
 ---
 
-⭐ **If this saves you from a hijacked pointer, star the repo:** <https://github.com/abouchard11/evil-twin>
+⭐ **If this saves you from a hijacked pointer, star the repo:** <https://github.com/abouchard11/evil-twin> · Hermes skill on Treg: <https://treg.to/app/skills/evil-twin>
 
 Built by [Alex Bouchard](https://github.com/abouchard11) · [@AlexBouchardAI](https://x.com/AlexBouchardAI) · [midnightdev.dev](https://midnightdev.dev)
