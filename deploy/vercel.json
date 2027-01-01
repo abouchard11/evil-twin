@@ -1,5 +1,7 @@
 {
   "version": 2,
+  "buildCommand": "cmp index.html ../site/index.html && test -s assets/share/phone-wide.mp4 && test -s assets/share/phone-portrait.mp4",
+  "outputDirectory": ".",
   "rewrites": [
     { "source": "/v1/(.*)", "destination": "/api/v1/$1" },
     { "source": "/r/([^/]+)", "destination": "/api/v1/r?code=$1" }
