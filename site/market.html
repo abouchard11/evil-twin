@@ -53,7 +53,8 @@
 <a href="market/dental-recheck.html" data-id="dental-recheck" class="tile c0"><small>Dental</small><strong>Whose status changed?</strong><p>Compare two anonymous lists before tomorrow’s visits. Find changes and missing checks.</p><b>Compare lists <span>↗</span></b></a>
 <a href="market/freight-expiry.html" data-id="freight-expiry" class="tile c3"><small>Freight</small><strong>Does insurance expire before pickup?</strong><p>Compare dates to spot upcoming renewals and past expiries.</p><b>Check dates <span>↗</span></b></a>
 </div></section>
-<div class="line"><h2>All workflows</h2><button id="catalog" class="quiet">Browse all 234 →</button></div>
+<a class="tile c4" data-id="harris-county" href="market/harris-county.html"><small>Free Mac tool · Real estate</small><strong>Watch for new Harris County filings</strong><p>Check the same properties again and see what changed in one spreadsheet.</p><b>Try the public index →</b></a>
+<div class="line"><h2>All workflows</h2><button id="catalog" class="quiet">Browse all 235 →</button></div>
 </div>
 <div id="goals" hidden></div>
 <div id="results" hidden>
@@ -76,6 +77,27 @@
 <p class="eyebrow" id="availability"></p>
 <h1 id="title" tabindex="-1"></h1>
 <p id="description" class="lead"></p>
+<section id="harris" hidden>
+<div class="box">
+<h2>Check the index on your Mac</h2>
+<p>First time? <a id="macGuide">Set up the free Mac tool ↗</a> with Python, Playwright and Chrome.</p>
+<label for="watchMode">Choose a list</label>
+<select id="watchMode">
+<option value="demo">Try the public sample</option>
+<option value="repeat">Recheck the sample</option>
+<option value="own">Check my properties</option>
+</select>
+<p id="watchInstructions"></p>
+<a id="template" download="watchlist.csv" hidden>Download blank watchlist.csv ↓</a>
+<pre id="watchCommand"></pre>
+<button class="primary" id="copyCommand">Copy command</button>
+<p>Run it in Terminal from the Evil Twin folder. A successful scan opens the report. If a search fails, check the latest run in the folder.</p>
+</div>
+<h3>What goes where?</h3>
+<p>The Mac sends search terms to the <a href="https://www.cclerk.hctx.net/Applications/WebSearch/RP.aspx">Harris County Clerk</a>. Your spreadsheet and review list stay on your Mac. New filings can take one or two business days to appear.</p>
+<p>Review uncertain matches in <code>review.csv</code>. The tool saves index details only. It never signs in, orders copies or pays fees.</p>
+</section>
+<p id="watchLink" class="continuation" hidden>Watching for new filings in Harris County, Texas? <a href="market/harris-county.html" data-id="harris-county">Try the free Mac tool →</a></p>
 <section id="custom">
 <dl id="requirements"></dl>
 <p id="portals"></p>

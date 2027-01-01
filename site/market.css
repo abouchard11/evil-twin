@@ -122,7 +122,11 @@ label input,textarea{margin-top:8px}
 .planRow .row{flex:1}
 .continuation{margin:16px 0}
 #proposal{margin:30px 0;max-width:850px}
-#preview{background:#0a0c11;padding:18px;border-radius:10px}
+#preview,#watchCommand{background:#0a0c11;padding:18px;border-radius:10px}
+#harris .box{margin:20px 0;border-color:#51406f}
+#harris p{margin:10px 0 15px}
+#watchMode{margin-top:6px;width:100%}
+#watchCommand{color:#d6c5ff}
 footer.wrap{margin-top:60px;border-top:1px solid var(--line);padding-bottom:35px;font-size:14px}
 .sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 @media(max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.layout{gap:26px}.industry{gap:18px;padding:20px}}

@@ -107,7 +107,7 @@ Run `./install.sh --help` for the flags (`--freefall-dir`, `--brain-only`, `--no
 
 ## The `eviltwin` command
 
-`install.sh` links `bin/eviltwin` into `~/.local/bin/eviltwin`. One command for the whole stack — stdlib Python, nothing to pip install:
+`install.sh` links `bin/eviltwin` into `~/.local/bin/eviltwin`. The core commands use the Python standard library. The optional [Harris County monitor](docs/CLI.md#harris-county) uses Playwright and Chrome.
 
 ```bash
 eviltwin doctor                              # is the stack working? one line per piece
@@ -154,11 +154,13 @@ The same recipe ships as the Hermes skill
 <a id="get-pro"></a>
 ## Workflow marketplace
 
-[Find a workflow](https://eviltwin.midnightdev.dev/market.html) or open `site/market.html` locally. Search in your own words or choose an industry. Three tools run in your browser. The other 231 listings are proposed custom builds, subject to review.
+[Find a workflow](https://eviltwin.midnightdev.dev/market.html) or open `site/market.html` locally. Search in your own words or choose an industry. Three tools run in your browser, one runs on your Mac and 231 proposed custom builds are available for review.
+
+The [Harris County filing watch](https://eviltwin.midnightdev.dev/market/harris-county.html) checks the Clerk's public real property index for a saved list of lots. Each run updates a local CSV and flags uncertain matches, changes and missing originals. [Try a sample and repeat it](docs/CLI.md#harris-county) before choosing a schedule. Obtaining original documents is a separate step.
 
 For example, [Real estate](https://eviltwin.midnightdev.dev/market/real-estate-and-investing.html) separates finding an owner, obtaining a deed and [checking a download](https://eviltwin.midnightdev.dev/market/county-files.html). Paste expected PDF names and select files. The checker compares names locally, without reading file contents. Equal counts alone cannot detect a swapped file.
 
-**My plan** remembers selected listing IDs in this browser. Search text, notes, filenames and rows are excluded from storage. The first custom job starts the work order. Review it before sharing. The builder test compares six fictional decisions per tool, with the county test covering count mode only.
+**My plan** remembers selected listing IDs in this browser. Search text, notes, filenames and rows are excluded from storage. The first custom job starts the work order. Review it before sharing. The builder test compares six fictional decisions per browser tool, with the county test covering count mode only.
 
 Run `cd deploy && node build-market.mjs` to generate landing pages and check source parity. From the repository root run `node tests/guide.mjs`, `node --test tests/file_check.mjs tests/packs.mjs` and `python3 tests/market_browser.py` (Playwright and Chrome). `node tests/market_simulation.mjs` compares search behavior on simulated tasks. `node scripts/evaluate-guide.mjs` previews a separate experiment. Only `--live` sends synthetic requests and catalog descriptions to TypeSafe and requires a configured key and billing.
 

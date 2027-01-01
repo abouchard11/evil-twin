@@ -23,8 +23,8 @@ for (const file of ['workflows.js', 'guide.js']) {
   vm.runInContext(read(file), context, { filename: file, timeout: 1000 });
 }
 const { listings, industries } = context.window.EvilGuide ?? {};
-if (!Array.isArray(listings) || !Array.isArray(industries) || listings.length + industries.length !== 254) {
-  throw new Error('Expected 254 marketplace listing and industry pages');
+if (!Array.isArray(listings) || !Array.isArray(industries) || listings.length + industries.length !== 255) {
+  throw new Error('Expected 255 marketplace listing and industry pages');
 }
 
 const slugs = new Set();
@@ -56,7 +56,8 @@ for (const listing of listings) {
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escape = value => value.replace(/[&<>"']/g, character => entities[character]);
 const pagePath = id => 'market/' + id + '.html';
-const availability = listing => listing.kind === 'tool' ? 'Free local tool' : 'Custom build · subject to review';
+const availability = listing => listing.runtime === 'mac' ? 'Free Mac tool' :
+  listing.kind === 'tool' ? 'Free browser tool' : 'Custom build · subject to review';
 
 function replaceRequired(html, marker, replacement) {
   const parts = html.split(marker);
@@ -100,7 +101,7 @@ for (const listing of listings) {
   const detail = listing.kind === 'tool' ? escape(listing.approval)
     : 'Evil Twin Studio can review a $1,500 pilot for one workflow over 30 days.';
   const body = `<p>Start with ${escape(listing.input)}.</p>
-<p><strong>${availability(listing)}</strong>. ${detail}</p>
+<p><strong>${availability(listing)}</strong>. ${detail}</p>${listing.guide ? '\n<p><a href="'+escape(listing.guide)+'">Set up on your Mac</a></p>' : ''}
 <p><a href="${industry.id}.html">Browse ${escape(industry.name)} workflows</a></p>`;
   pages.set(pagePath(listing.id), makePage(listing.id, 'listing', listing.title, listing.description, body));
 }

@@ -16,13 +16,14 @@ happens.
   eviltwin run recaptcha-demo           run a recipe, with a transcript
   eviltwin run recipes/mine.json --var email=you@example.com
   eviltwin serve --port 8787            a small console for a browser or phone
+  eviltwin harris --workspace ~/Harris   check a saved Harris County watchlist
   eviltwin schedule add morning --recipe recaptcha-demo --at 08:30
   eviltwin schedule list | remove NAME
   eviltwin report --client --out report.html    Studio scoreboard from the run transcripts
   eviltwin license activate ET-PRO-XXXX-XXXX-XXXX   Pro key → hosted Vision + recipe packs
 
-Nothing here needs a pip install: it is stdlib Python 3.9+.
-Exit code 0 means it worked.
+The core uses stdlib Python 3.9+. The optional Harris County monitor uses
+Playwright and Chrome. A completed scan can still require human review.
 """
 
 from __future__ import annotations
@@ -1029,6 +1030,24 @@ def cmd_serve(args) -> int:
     return 0
 
 
+def harris_command(workspace: Path) -> list[str]:
+    script = ROOT / "scripts" / "harris_county.py"
+    if not script.is_file():
+        raise EviltwinError("Harris County monitor missing. Update this checkout before running it.")
+    return [sys.executable, str(script), "--workspace", str(workspace.expanduser().resolve())]
+
+
+def cmd_harris(args) -> int:
+    command = harris_command(args.workspace)
+    if args.demo:
+        command.append("--demo")
+    if args.start:
+        command.extend(["--from", args.start])
+    if args.to:
+        command.extend(["--to", args.to])
+    return subprocess.run(command).returncode
+
+
 # --------------------------------------------------------------------------- schedule (launchd)
 SCHEDULE_DIR = Path("~/Library/LaunchAgents").expanduser()
 LOG_DIR = Path("~/Library/Logs").expanduser()
@@ -1056,24 +1075,31 @@ def schedule_id(name: str) -> tuple[str, str, Path]:
     return slug, label, SCHEDULE_DIR / f"{label}.plist"
 
 
-def schedule_plist(name: str, recipe: str, at: list[str], every: str | None, days: list[str],
-                   variables: list[str], quiet: bool) -> tuple[Path, dict]:
-    """The LaunchAgent for one recipe. Pure: writes nothing, so tests can look at it."""
+def schedule_plist(name: str, recipe: str | None, at: list[str], every: str | None, days: list[str],
+                   variables: list[str], quiet: bool, *, harris_workspace: Path | None = None) -> tuple[Path, dict]:
+    """Build a LaunchAgent without installing it."""
     slug, label, path = schedule_id(name)
-    args = [sys.executable, str(Path(__file__).resolve()), "run", recipe]
-    if quiet:
-        args.append("--quiet")
-    for pair in variables:
-        args += ["--var", pair]
-    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin"), "HOME": os.environ.get("HOME", ""),
-           "EVILTWIN_STATE": str(STATE_DIR)}
-    # pass the EVILTWIN_* settings (recipe folders, vision keys) through so {{env:…}} works when the job fires
-    for name, value in os.environ.items():
-        if name.startswith("EVILTWIN_"):
-            env[name] = value
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin"), "HOME": os.environ.get("HOME", "")}
+    if harris_workspace is not None:
+        if variables:
+            raise EviltwinError("--var is only for recipes")
+        if not (harris_workspace.expanduser() / "watchlist.csv").is_file():
+            raise EviltwinError("Missing watchlist.csv. Set up the Harris County workspace first.")
+        args = harris_command(harris_workspace)
+    else:
+        args = [sys.executable, str(Path(__file__).resolve()), "run", recipe]
+        if quiet:
+            args.append("--quiet")
+        for pair in variables:
+            args += ["--var", pair]
+        # Only recipes need the EVILTWIN_* settings for {{env:…}}.
+        env["EVILTWIN_STATE"] = str(STATE_DIR)
+        env.update({k: v for k, v in os.environ.items() if k.startswith("EVILTWIN_")})
     log = LOG_DIR / f"eviltwin-{slug}.log"
     plist = {"Label": label, "ProgramArguments": args, "WorkingDirectory": str(ROOT), "EnvironmentVariables": env,
              "RunAtLoad": False, "StandardOutPath": str(log), "StandardErrorPath": str(log)}
+    if harris_workspace is not None:
+        plist["Umask"] = 0o077
     weekdays = []
     for group in days:
         for day in str(group).split(","):  # --days mon,wed,fri and --days mon --days wed both work
@@ -1149,7 +1175,10 @@ def cmd_schedule(args) -> int:
             except (OSError, plistlib.InvalidFileException):
                 continue
             argv = plist.get("ProgramArguments") or []
-            recipe = argv[argv.index("run") + 1] if "run" in argv else "?"
+            if len(argv) >= 4 and Path(argv[1]).name == "harris_county.py" and argv[2] == "--workspace":
+                recipe = "Harris County"
+            else:
+                recipe = argv[argv.index("run") + 1] if "run" in argv else "?"
             rows.append({"name": plist["Label"].rsplit(".", 1)[1], "label": plist["Label"],
                          "schedule": describe_schedule(plist), "recipe": recipe,
                          "loaded": schedule_loaded(plist["Label"]), "plist": str(path)})
@@ -1174,17 +1203,21 @@ def cmd_schedule(args) -> int:
             return 1
         return 0
     # add
-    load_recipe(args.recipe)  # a schedule that would always fail is worse than an error now
+    if args.recipe is not None:
+        load_recipe(args.recipe)
+    workspace = getattr(args, "harris_workspace", None)
     path, plist = schedule_plist(args.name, args.recipe, args.at or [], args.every, args.days or [], args.var or [],
-                                 quiet=True)
+                                 quiet=True, harris_workspace=workspace)
     SCHEDULE_DIR.mkdir(parents=True, exist_ok=True)
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
     path.write_bytes(plistlib.dumps(plist))
     try:
         os.chmod(path, 0o600)  # the plist can hold --var secrets
     except OSError:
         pass
     loaded = False if args.no_load else schedule_load(path, plist["Label"])
-    print(f'{args.name}: {describe_schedule(plist)} → eviltwin run {args.recipe}'
+    target = "Harris County" if workspace is not None else f"eviltwin run {args.recipe}"
+    print(f'{args.name}: {describe_schedule(plist)} → {target}'
           + (" (saved, not loaded)" if args.no_load else (" — loaded" if loaded else " — saved")))
     print(f"log: {plist['StandardOutPath']}")
     return 0
@@ -1919,14 +1952,23 @@ def build_parser() -> argparse.ArgumentParser:
     sv.add_argument("--session")
     sv.set_defaults(func=cmd_serve)
 
-    sc = sub.add_parser("schedule", help="run a recipe on a timetable (launchd LaunchAgent)")
+    hc = sub.add_parser("harris", help="check the Harris County public index using a local watchlist")
+    hc.add_argument("--workspace", required=True, type=Path, metavar="DIR", help="folder for watchlist.csv and scan results")
+    hc.add_argument("--demo", action="store_true", help="try the public sample in a separate workspace")
+    hc.add_argument("--from", dest="start", metavar="YYYY-MM-DD", help="save the first day and clear any old end date")
+    hc.add_argument("--to", metavar="YYYY-MM-DD", help="pin the last day for this and future runs")
+    hc.set_defaults(func=cmd_harris)
+
+    sc = sub.add_parser("schedule", help="run a recipe or Harris County watchlist on a Mac timetable")
     scsub = sc.add_subparsers(dest="action", required=True)
     scl = scsub.add_parser("list", help="list the schedules")
     scl.add_argument("--json", action="store_true")
     scl.set_defaults(func=cmd_schedule)
     sca = scsub.add_parser("add", help="add (or replace) a schedule")
     sca.add_argument("name", help="a short name for the job (e.g. morning-leads)")
-    sca.add_argument("--recipe", required=True, help="recipe name or path")
+    source = sca.add_mutually_exclusive_group(required=True)
+    source.add_argument("--recipe", help="recipe name or path")
+    source.add_argument("--harris-workspace", type=Path, metavar="DIR", help="repeat checks for a saved Harris County watchlist")
     sca.add_argument("--at", action="append", metavar="HH:MM", help="time(s) of day, 24-hour (repeatable)")
     sca.add_argument("--days", action="append", metavar="DAY", help="limit --at to these days (mon,tue,…)")
     sca.add_argument("--every", metavar="N[s|m|h|d]", help="instead of --at: repeat every 30m / 2h / 1d")

@@ -21,7 +21,9 @@ jobs:
         run: python3 -m py_compile demo/run_captcha.py stack/cursor/blue_click.py stack/cursor/eviltwin_mcp.py stack/cursor/check/check.py stack/freefall/freefall-brain bin/eviltwin
 
       - name: Unit tests (eviltwin CLI, no driver needed)
-        run: python3 tests/test_eviltwin_unit.py
+        run: |
+          python3 tests/test_eviltwin_unit.py
+          python3 tests/test_harris_county.py
 
       - name: Marketplace landing pages and local tools
         run: |

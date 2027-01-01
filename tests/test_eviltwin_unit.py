@@ -2,14 +2,18 @@
 """Unit tests for bin/eviltwin that need no driver — run anywhere (CI included)."""
 
 import argparse
+from contextlib import redirect_stdout, redirect_stderr
 import importlib.util
+import io
 import json
 import os
 import pathlib
+import plistlib
 import sys
 import tempfile
 import unittest
 from importlib.machinery import SourceFileLoader
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CLI = ROOT / "bin" / "eviltwin"
@@ -164,7 +168,9 @@ class ScheduleTest(unittest.TestCase):
             with self.assertRaises(eviltwin.EviltwinError):
                 eviltwin.schedule_plist("x", "r", args["at"], args["every"], args["days"], [], True)
 
-    def test_add_list_remove(self):
+    @patch.object(eviltwin, "launchctl")
+    def test_add_list_remove(self, launchctl):
+        launchctl.return_value.returncode = 1
         ns = argparse.Namespace(action="add", name="t", recipe="recaptcha-demo", at=["08:00"], days=None, every=None,
                                 var=None, no_load=True)
         self.assertEqual(eviltwin.cmd_schedule(ns), 0)
@@ -196,6 +202,47 @@ class ScheduleTest(unittest.TestCase):
             self.assertEqual(eviltwin.cmd_schedule(argparse.Namespace(action="remove", name="ci")), 0)
         finally:
             eviltwin.shutil.which = real_which
+
+    @patch.object(eviltwin, "launchctl")
+    def test_harris_repeat_is_the_same_command_on_friday(self, launchctl):
+        launchctl.return_value.returncode = 1
+        root = pathlib.Path(self.tmp.name).resolve()
+        folder = root / "Watch list 1"
+        folder.mkdir()
+        (folder / "watchlist.csv").write_text("label,subdivision,lot,block,section\nA,Test,1,2,\n")
+        script = root / "scripts" / "harris_county.py"
+        script.parent.mkdir()
+        script.touch()
+        manual = ["harris", "--workspace", str(folder)]
+        target = [sys.executable, str(script), "--workspace", str(folder)]
+        add = ["schedule", "add", "friday", "--harris-workspace", str(folder), "--days", "fri", "--at", "09:00"]
+        with patch.object(eviltwin, "ROOT", root), patch.dict(os.environ, {"EVILTWIN_DUMMY": "private"}):
+            with patch.object(eviltwin.subprocess, "run") as run:
+                run.return_value.returncode = 1
+                for flags in (["--demo"], ["--from", "2025-06-01", "--to", "2025-06-30"], []):
+                    self.assertEqual(eviltwin.main(manual + flags), 1)
+                    run.assert_called_with(target + flags)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(eviltwin.main(add + ["--no-load"]), 0)
+            launchctl.assert_not_called()
+            path = eviltwin.schedule_id("friday")[2]
+            job = plistlib.loads(path.read_bytes())
+            self.assertEqual(job["ProgramArguments"], target)
+            self.assertEqual(job["StartCalendarInterval"], [{"Hour": 9, "Minute": 0, "Weekday": 5}])
+            self.assertFalse(job["RunAtLoad"])
+            self.assertEqual(set(job["EnvironmentVariables"]), {"HOME", "PATH"})
+            self.assertEqual(job["Umask"], 0o077)
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(eviltwin.main(["schedule", "list", "--json"]), 0)
+            self.assertEqual(json.loads(output.getvalue())[0]["recipe"], "Harris County")
+            with redirect_stderr(io.StringIO()):
+                self.assertEqual(eviltwin.main(add + ["--var", "input=invalid"]), 1)
+                (folder / "watchlist.csv").unlink()
+                self.assertEqual(eviltwin.main(add), 1)
+            self.assertEqual(job, plistlib.loads(path.read_bytes()))
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(eviltwin.main(["schedule", "remove", "friday"]), 0)
+            self.assertFalse(path.exists())
 
 
 class ContinueOnErrorTest(unittest.TestCase):

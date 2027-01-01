@@ -24,7 +24,10 @@ with sync_playwright() as p:
     loc = page.locator
     page.goto(url)
     ids = page.evaluate('listings.map(x=>x.id)')
-    assert len(set(ids)) == len(ids) == 234
+    assert len(set(ids)) == len(ids) == 235
+    custom_ids = page.evaluate("listings.filter(x=>x.kind==='idea').map(x=>x.id)")
+    browser_ids = page.evaluate("listings.filter(x=>x.check).map(x=>x.id)")
+    assert len(custom_ids) == 231 and len(browser_ids) == 3
     loc('#expand').click()
     expect(loc('.industry')).to_have_count(20)
     loc('#catalog').click()
@@ -67,6 +70,24 @@ with sync_playwright() as p:
     loc('#goals a').nth(1).click()
     expect(loc('#title')).to_contain_text('Recorder deed')
     expect(loc('#next')).to_contain_text('Free')
+    loc('#watchLink a').click()
+    expect(loc('#availability')).to_contain_text('Free Mac tool')
+    expect(loc('#count')).to_have_text('0')
+    expect(loc('#local')).to_be_hidden()
+    expect(loc('#custom')).to_be_hidden()
+    expect(loc('#watchCommand')).to_contain_text('--demo')
+    expect(loc('#next a')).to_have_attribute('data-id','county-files')
+    loc('#watchMode').select_option('repeat')
+    expect(loc('#watchCommand')).not_to_contain_text('--demo')
+    expect(loc('#watchCommand')).to_contain_text('harris --workspace ~/Harris-demo')
+    loc('#watchMode').select_option('own')
+    expect(loc('#watchCommand')).to_contain_text('harris --workspace ~/Harris ')
+    with page.expect_download() as saved:
+        loc('#template').click()
+    assert saved.value.path().read_text().strip()=='label,subdivision,lot,block,section'
+    page.go_back()
+    expect(loc('#title')).to_contain_text('Recorder deed')
+    expect(loc('#harris')).to_be_hidden()
     loc('#add').click()
     expect(loc('#count')).to_have_text('1')
     expect(loc('#preview')).not_to_contain_text('hours/week')
@@ -140,7 +161,20 @@ with sync_playwright() as p:
         page.set_viewport_size({'width':width,'height':760})
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
 
-    for key in ids[:3]:
+    page.goto(url)
+    loc('#search').fill('Watch for new deeds in Harris County each Friday')
+    loc('#search').press('Enter')
+    expect(loc('#harris')).to_be_visible()
+    page.reload()
+    expect(loc('#macGuide')).to_have_attribute('href','https://github.com/abouchard11/evil-twin/blob/main/docs/CLI.md#harris-county')
+    for width in [320,390,820,1280]:
+        page.set_viewport_size({'width':width,'height':760})
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
+    loc('#add').click()
+    loc('#planLink').click()
+    expect(loc('#steps')).to_contain_text('Free Mac tool')
+    expect(loc('#preview')).not_to_contain_text('Harris County')
+    for key in browser_ids:
         page.goto(url+'#'+key if disk else url.replace('market.html','market/'+key+'.html'))
         expect(loc('#fixture')).to_have_attribute('download',key+'-v1.json')
         if key=='county-files':
@@ -170,10 +204,10 @@ with sync_playwright() as p:
       const a=document.querySelector('#wfOut a');
       return a.hash.slice(1)||a.pathname.split('/').pop().replace('.html','');
     })""")
-    assert links==ids[3:]
+    assert links==custom_ids
     loc('#wfOut a').first.click()
     expect(loc('#custom')).to_be_visible()
     expect(loc('#local')).to_be_hidden()
     assert not errors, errors
     browser.close()
-    print('PASS — 234 IDs, 231 homepage links, mobile, navigation, file privacy, plans, builder decisions and drafts')
+    print('PASS — 235 IDs, 231 homepage links, Mac watchlist, mobile, navigation, file privacy, plans, decisions and drafts')

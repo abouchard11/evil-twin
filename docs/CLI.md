@@ -1,7 +1,7 @@
 # The `eviltwin` command
 
-`install.sh` links `bin/eviltwin` into `~/.local/bin/eviltwin`. It is stdlib
-Python 3.9+ (no pip install) and talks to the cua-driver daemon, so every press
+`install.sh` links `bin/eviltwin` into `~/.local/bin/eviltwin`. The core CLI uses
+the Python 3.9+ standard library and talks to the cua-driver daemon, so every press
 is a **background** press: the real pointer never moves, and the Evil Twin
 cursor shows where the work is happening.
 
@@ -161,6 +161,47 @@ Put it on your phone by binding `0.0.0.0` on your home network or a Tailscale
 address — it is a plain HTTP server with a shared token, so do not expose it
 straight to the internet.
 
+## Harris County
+
+Check a saved list of lots against the [County Clerk's public property index](https://www.cclerk.hctx.net/Applications/WebSearch/RP.aspx).
+You need Google Chrome, Python 3.9+ and Git on your Mac. You can use the monitor without installing the desktop stack.
+
+**Set up once** in Terminal. If you have the repository, open its folder and skip the first two lines.
+
+```sh
+git clone --depth 1 https://github.com/abouchard11/evil-twin.git ~/evil-twin
+cd ~/evil-twin
+python3 -m venv .venv
+.venv/bin/python -m pip install playwright
+```
+
+**Try the sample** from that folder. Use a fresh `~/Harris-demo` directory. Both commands below contact the Clerk.
+
+```sh
+.venv/bin/python bin/eviltwin harris --workspace ~/Harris-demo --demo
+.venv/bin/python bin/eviltwin harris --workspace ~/Harris-demo
+open ~/Harris-demo/report.html
+```
+
+The second command repeats the same June 2025 searches. Check the report for new filings and unresolved items. A successful scan can still have missing PDFs. The monitor never orders copies or signs in. If you have authorized copies, save them in `originals/` using the names in `expected-pdfs.txt`. The next scan marks matching local PDFs for review.
+
+**Use your own list** in a separate folder. Save the [marketplace](https://eviltwin.midnightdev.dev/market/harris-county.html) template as `~/Harris/watchlist.csv`. Give each row a unique label and the Clerk's subdivision and lot. Include block and section when available. Search terms go to the Clerk. Your source sheet stays intact.
+
+```sh
+.venv/bin/python bin/eviltwin harris --workspace ~/Harris
+open ~/Harris/report.html
+```
+
+Use the same scan command next time. The first scan starts seven days back and saves that start date. Subsequent checks reread the window through today in Houston. `--to` freezes the cutoff across runs. Use `--from YYYY-MM-DD` alone to resume a moving cutoff. See [watchlist format, search limits and review steps](HARRIS-COUNTY.md).
+
+**Optional Friday check** after reviewing a manual run. Only run the next command if you want to install or replace the job. It uses this checkout and Python environment while you are logged in.
+
+```sh
+.venv/bin/python bin/eviltwin schedule add harris-friday --harris-workspace ~/Harris --days fri --at 09:00
+```
+
+This runs at 9 a.m. Mac local time. Keep the folder, checkout and environment in place. Run the command again with a different time to change it. Check `schedule list` for load status and `~/Library/Logs/eviltwin-harris-friday.log` for the last scan. Use `.venv/bin/python bin/eviltwin schedule remove harris-friday` to stop. The marketplace only remembers your shortcut. The Mac handles scheduling.
+
 ## Schedule
 
 A recipe can run on a timetable — launchd does the timing, so it works while
@@ -182,7 +223,7 @@ straight away and again at every login. The recipe's own output goes to
 folder. `--var key=value` stores a variable in the job. `--no-load` writes the
 file without loading it (it loads at next login).
 
-The job does **not** inherit your shell: it gets `PATH`, `HOME`, `EVILTWIN_STATE`
+The Harris County job receives only `PATH` and `HOME` from the CLI. A recipe gets `PATH`, `HOME`, `EVILTWIN_STATE`
 and every `EVILTWIN_*` variable you had exported when you ran `schedule add`
 (so `EVILTWIN_VISION_API_KEY`, `EVILTWIN_RECIPES` travel with it). The plist is
 written `0600` because `--var` values sit in it in clear text.

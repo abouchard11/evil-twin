@@ -57,7 +57,13 @@ const tools = [
     }
   }
 ].map(tool => ({...tool, kind: 'tool'}));
-const listings = [...tools, ...ideas];
+const harris = {
+  id: 'harris-county', industry: 'Real estate and investing', kind: 'tool', runtime: 'mac',
+  title: 'Harris County filing watch',
+  description: 'Check the public property index for new filings on your lots. Update one local spreadsheet and flag records that need a closer look.',
+  guide: 'https://github.com/abouchard11/evil-twin/blob/main/docs/CLI.md#harris-county'
+};
+const listings = [...tools, harris, ...ideas];
 
 // One starting point per goal. Link by title, never by the position in a feed.
 const paths = [
@@ -116,6 +122,7 @@ const industries = paths.map(([name,short,summary,...goals], index) => {
 
 // Only suggest handoffs where the first result can support the next job.
 const links = new Map([
+  [harris.title, ['county-files','Have the PDFs? Paste the list from expected-pdfs.txt and check which files are still missing.']],
   ['Recorder deed and mortgage pulls', ['county-files','Have expected PDF names or counts? Check the download for missing files, free.']],
   ['Assessor parcel records', ['Recorder deed and mortgage pulls','Need the underlying deed? Use the parcel references to request recorded documents.']],
   ['County tax-delinquent list pulls', ['Assessor parcel records','Use the parcel IDs on the list to look up owners and assessed values.']],
@@ -135,6 +142,7 @@ function related(item) {
 }
 
 const detail = {
+  'harris-county':['A saved list of subdivisions, lots and blocks in Harris County, Texas','A filing history, index extracts and a review list','The Mac checks the public index only. Review uncertain matches and obtain original PDFs separately. Nothing is ordered or charged.'],
   'Assessor parcel records':['An address or parcel number and the county','An owner and assessed-value sheet with the source record for each property','Check the parcel match and any outdated records before relying on the sheet.'],
   'County tax-delinquent list pulls':['A county and the tax year to review','A spreadsheet of delinquent properties with parcel IDs where available','Confirm the list date and check for updates before using it.'],
   'Recorder deed and mortgage pulls':['A county, parcel references or party names, and a date range','A folder of matching deed or mortgage files and an index of downloads','Approve any document fees and review uncertain matches before filing.'],
@@ -156,6 +164,7 @@ for (const item of listings) {
 
 // Match everyday language to catalog terms. No queries leave this page.
 const hints = {
+  'harris-county':'monitor recording recorded watchlist weekly changes subdivision parcel clerk new documents filings',
   'Assessor parcel records':'who owns owner owned by property land house address valuation appraisal APN tax roll parcel ID',
   'Recorder deed and mortgage pulls':'get copy deed mortgage recorded instruments download retrieve property records PDF land documents',
   'County tax-delinquent list pulls':'overdue unpaid taxes back taxes behind owe taxes houses find properties delinquency',
@@ -234,7 +243,8 @@ function search(query, industry='', kind='') {
   const terms = [...new Set(words(raw).slice(0,18).map(correct))];
   const relevant = terms.filter(w=>freq.has(w));
   const has = (...keys) => keys.some(k=>terms.includes(k));
-  const fileContext = /\b(folder|downloaded|received|mismatch|twice|didn.t|didnt|all (?:of )?(?:the |my )?(?:files|pdfs|deeds)|get them all)\b/.test(raw);
+  const fileContext = /\b(folder|downloaded|received|mismatch|twice|didn.t|didnt|all (?:of )?(?:the |my )?(?:files|pdfs|deeds)|get them all)\b/.test(raw) ||
+    /\bdid (?:my|the)\b.*\bdownload\b/.test(raw);
   const fileWords = has('file','download','downloaded','pdf','folder','filename','document','doc','deed','receipt');
   const unavailable = (fileWords && /\b(merge|split|repair|corrupt(ed)?|compress|convert|edit|encrypt|unlock|open|extract(ion)?|ocr|summari[zs]e|translate|page|pages|content|contents)\b/.test(raw)) ||
     /\b(into|to|out of) (?:a |an )?(?:pdf|spreadsheet|excel)\b/.test(raw) && has('pdf') ||
@@ -244,12 +254,17 @@ function search(query, industry='', kind='') {
     has('miss','missing','duplicate','extra','complete','completeness','incomplete','count','tally','unexpected','reconciliation') ||
     (has('compare','match','against','wrong') && has('file','filename','name','folder','download')));
   const ownership = !has('absentee','vacant','empty','vacancy') && has('own','owner','ownership','owned') && has('who','parcel','land','house','address','property','home');
+  const countyWatch = /\bharris\b/.test(raw) && !fileCheck && !ownership &&
+    (has('filing','recording','watchlist','index') || has('property','parcel','deed','lot','record','mortgage') &&
+      has('monitor','watch','new','record','weekly','recorded','track')) &&
+    !has('copy','download','pdf','tax','court','permit','criminal','marriage','probate');
   const ranked = [];
   for (const {item,weights} of index) {
     if (industry && industry !== item.industry || kind && kind !== item.kind) continue;
     if (!raw) { ranked.push({item,score:0}); continue; }
     let score = 0, hits = 0, strong = 0;
     const exact = item.title.toLowerCase() === raw;
+    if (item === harris && !exact && !countyWatch && raw !== 'harris county' && raw !== 'harris') continue;
     for (const term of relevant) {
       const strength = weights.get(term);
       if (!strength) continue;
@@ -259,6 +274,7 @@ function search(query, industry='', kind='') {
       if (strength >= 3 && !broad.has(term)) strong++;
     }
     if (exact) score += 200;
+    if (item === harris && countyWatch) { score += 90; hits = Math.max(hits,2); strong = 1; }
     if (fileCheck && item.id === 'county-files') score += 90;
     if (ownership && item.title === 'Assessor parcel records') score += 90;
     if ((has('deed') || (has('mortgage') && has('recorder','county','recorded','record'))) && !fileCheck && item.title === 'Recorder deed and mortgage pulls') score += 26;
@@ -272,6 +288,7 @@ function search(query, industry='', kind='') {
   ranked.sort((a,b)=>b.score-a.score);
   const [first, second] = ranked;
   const vague = !fileCheck && (terms.every(term=>broad.has(term)) ||
+    raw==='harris' || raw==='harris county' ||
     (has('return') && has('tax')) ||
     (terms.length>1 && relevant.length===1 && terms.length>relevant.length) ||
     (has('deed') && has('right','correct','valid','legal')));

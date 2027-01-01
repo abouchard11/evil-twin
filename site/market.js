@@ -128,6 +128,7 @@ const filter = byId('industry');
 const kind = byId('kind');
 const defaultTitle = 'Workflow marketplace · Evil Twin';
 const price = 'Custom Mac build · $1,500 pilot';
+const cost = item => item.runtime==='mac' ? 'Free Mac tool' : item.kind==='tool' ? 'Free browser tool' : price;
 const studio = 'Studio reviews your request first. The $1,500 pilot covers one workflow on a Mac for 30 days, subject to feasibility and permission.';
 const deeds = listings.find(i=>i.title==='Recorder deed and mortgage pulls');
 let requestCount = '';
@@ -224,7 +225,7 @@ function row(item, label) {
   const a=link(item.id,'','row c'+g.index);
   const text=element('span');
   text.append(element('small',g.short),element('strong',label || item.title));
-  const action=element('span',item.kind==='tool' ? 'Free browser tool' : price,'cost');
+  const action=element('span',cost(item),'cost');
   a.append(symbol(g.index),text,action,element('b','→'));
   return a;
 }
@@ -235,7 +236,7 @@ function showGoals() {
   const choices=element('div','','grid');
   for (const start of group.starts) {
     const a=link(start.id,'','tile c'+group.index);
-    a.append(element('small',start.kind==='tool'?'Free browser tool':price),element('strong',start.label),
+    a.append(element('small',cost(start)),element('strong',start.label),
       element('p',start.description),element('b',start.kind==='tool'?'Try it free →':'See the project →'));
     choices.append(a);
   }
@@ -330,24 +331,48 @@ byId('add').onclick=()=>{
   byId('notice').textContent=current.title+' added to your plan.';
   if (current.kind==='idea') navigate('plan');
 };
+function watchCommand() {
+  const mode=byId('watchMode').value;
+  const own=mode==='own';
+  const folder=own?'~/Harris':'~/Harris-demo';
+  byId('template').hidden=!own;
+  byId('watchInstructions').textContent=own ?
+    'Save watchlist.csv in a Harris folder in your home directory. Give each lot a unique label, subdivision and lot number. Add block and section if known. Use this command again to update filings.csv.' :
+    mode==='demo' ? 'Start with a new Harris-demo folder. The sample looks up public records from June 2025.' :
+    'Check the same dates again. The tool reuses your list and updates the spreadsheet without adding the same filing twice.';
+  byId('watchCommand').textContent='.venv/bin/python bin/eviltwin harris --workspace '+folder+
+    (mode==='demo'?' --demo':'')+' && open '+folder+'/report.html';
+  byId('copyCommand').textContent='Copy command';
+}
+byId('watchMode').onchange=watchCommand;
+byId('copyCommand').onclick=()=>copyText('watchCommand','copyCommand');
+download('template','label,subdivision,lot,block,section\r\n');
+
 function showListing(item) {
   const g=groupByName.get(item.industry);
   const tool=item.kind==='tool';
+  const mac=item.runtime==='mac';
   const files=item.id==='county-files';
   offerRecovery(0);
   byId('listing').className='c'+g.index;
   byId('category').replaceWith(Object.assign(link(g.id,g.short),{id:'category'}));
-  byId('availability').textContent=tool?'Free · Runs in this browser':price;
+  byId('availability').textContent=mac?'Free Mac tool · Harris County, Texas':tool?'Free · Runs in this browser':price;
   byId('title').textContent=item.title;
-  byId('description').textContent=tool ? item.approval : 'Proposed workflow · '+item.description;
+  byId('description').textContent=mac ? item.description : tool ? item.approval : 'Proposed workflow · '+item.description;
+  byId('watchLink').hidden=item!==deeds;
+  byId('harris').hidden=!mac;
+  if (mac) {
+    byId('macGuide').href=item.guide;
+    watchCommand();
+  }
   byId('custom').hidden=tool;
-  byId('local').hidden=!tool;
+  byId('local').hidden=!tool || mac;
   byId('requirements').replaceChildren();
   for (const [label,value] of [['Start with',item.input],['Get back',item.output],['Your review',item.approval]]) {
     if (value!==item.description) byId('requirements').append(element('dt',label),element('dd',value));
   }
   byId('portals').textContent=item.portals?'Example sources · '+item.portals:'';
-  if (tool) {
+  if (tool && !mac) {
     if (files) disposeFiles=window.FileCheck.mount(byId('fileCheck'),offerRecovery);
     byId('batch').open=!files;
     byId('batchTitle').textContent=files?'Only have counts? Compare totals':'Try a sample or paste your list';
@@ -359,6 +384,7 @@ function showListing(item) {
   }
   byId('stepTitle').textContent=tool?'Keep this tool handy':'Start with one job';
   byId('terms').textContent=tool?'Save a shortcut to this tool. Your files and rows stay out of the plan.':studio+' Add the job to see a ready-to-use brief.';
+  if (mac) byId('terms').textContent='Save this page to your plan. Only a command on your Mac can start or schedule a scan.';
   updateStep();
   const next=related(item);
   const area=byId('next');
@@ -369,7 +395,8 @@ function showListing(item) {
   }
   const offer=element('button','Builder? Offer a solution','quiet');
   offer.onclick=()=>{proposal('builder',[item]);byId('proposalTitle').focus();};
-  byId('builder').replaceChildren(offer);
+  byId('builder').replaceChildren();
+  if (!mac) byId('builder').append(offer);
 }
 const drafts=new Map();
 let mode, scope, draftKey;
@@ -406,7 +433,7 @@ function draft() {
     lines.push('County deed request · '+requestCount+'. Please confirm document availability and any fees before ordering.');
   }
   if (others.length) lines.push('Separate ideas outside this pilot\n'+others.map(i=>'• '+i.title).join('\n'));
-  if (offer && first.kind==='tool') lines.push('Fictional example\n'+first.sample+'\nExpected review\n'+review(first,first.sample));
+  if (offer && first.sample) lines.push('Fictional example\n'+first.sample+'\nExpected review\n'+review(first,first.sample));
   const body=lines.filter(Boolean).join('\n\n');
   byId('preview').textContent=body;
   download('brief',body);
@@ -419,15 +446,16 @@ for (const id of ['cases','minutes','notes','repeat']) byId(id).oninput=()=>{
   drafts.set(draftKey,{repeat:byId('repeat').value,cases:byId('cases').value,minutes:byId('minutes').value,notes:byId('notes').value});
   draft();
 };
-byId('copy').onclick=async()=>{
+async function copyText(source,button) {
   try {
-    await navigator.clipboard.writeText(byId('preview').textContent);
-    byId('copy').textContent='Copied';
+    await navigator.clipboard.writeText(byId(source).textContent);
+    byId(button).textContent='Copied';
   } catch {
-    window.getSelection().selectAllChildren(byId('preview'));
-    byId('copy').textContent='Selected · use Copy';
+    window.getSelection().selectAllChildren(byId(source));
+    byId(button).textContent='Selected · use Copy';
   }
-};
+}
+byId('copy').onclick=()=>copyText('preview','copy');
 function showPlan() {
   const steps=byId('steps');
   steps.replaceChildren();
