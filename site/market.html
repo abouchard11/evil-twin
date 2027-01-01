@@ -5,39 +5,92 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Workflow marketplace · Evil Twin</title>
-<meta name="description" content="Try free local tools for freight, dental scheduling and county records. Scope a custom Mac workflow or offer a build for review.">
+<meta name="description" content="Find a workflow by the task you do by hand. Try free browser tools or plan a custom Mac workflow with Evil Twin Studio.">
+<link rel="canonical" href="https://eviltwin.midnightdev.dev/market.html">
 <link rel="stylesheet" href="market.css">
+<script defer src="referrals.js"></script>
 <script defer src="workflows.js"></script>
+<script defer src="guide.js"></script>
+<script defer src="file-check.js"></script>
 <script defer src="market.js"></script>
 </head>
 <body>
-<header><div class="wrap"><a href="index.html" class="brand">➤ Evil Twin</a><a href="partners.html">Partners ↗</a></div></header>
+<header><nav class="wrap" aria-label="Main">
+<a class="brand" href="index.html">
+<svg aria-hidden="true" viewBox="0 0 100 100"><path d="M30 14V86L46 70L58 96L71 90L60 65H86Z" fill="none" stroke="#7189b9" stroke-width="5"/><path d="M11 5V79L30 61L44 91L58 85L44 55H71Z" fill="#578eff" stroke="#e8efff" stroke-width="5" stroke-linejoin="round"/></svg>Evil Twin</a>
+<a class="marketLink" href="market.html" data-id="">Marketplace</a>
+<a id="planLink" href="#plan" data-id="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg>My plan <b id="count">0</b></a>
+</nav></header>
 <main class="wrap">
-<p class="tag">WORKFLOW MARKETPLACE / EARLY ACCESS</p>
-<h1>What’s on your desk?</h1>
-<p class="lead">Try a free tool in your browser, or scope a job for Evil Twin Studio to build on your Mac. Builders can propose a solution on any listing.</p>
-<div class="filters">
-<input type="search" id="search" aria-label="Search workflows" placeholder="Search jobs, industries or portals">
+<!--market-fallback-->
+<section id="browse">
+<div id="intro">
+<p class="eyebrow">WORKFLOW MARKETPLACE</p>
+<h1 tabindex="-1">What do you keep doing <em>by hand?</em></h1>
+<p class="lead">Find a free tool you can use right now or plan a custom workflow for your Mac.</p>
+</div>
+<div id="industryTop" hidden></div>
+<div class="searchbox">
+<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+<input type="search" id="search" maxlength="200" aria-label="Describe the job" autocomplete="off" spellcheck="false" placeholder="Try “Who owns this property?”">
+<button class="primary" id="find" aria-label="Find a workflow">Find a workflow <span aria-hidden="true">→</span></button>
+</div>
+<div class="examples" id="examples"><span>Try</span><button>I need deeds</button><button>Find missing PDFs</button><button>Dental benefits</button></div>
+<div id="home">
+<section aria-labelledby="industryHeading">
+<div class="line"><h2 id="industryHeading">Explore by industry</h2><button class="quiet" id="expand" aria-expanded="false" aria-controls="industries">All 20 industries ↓</button></div>
+<div id="industries" class="grid">
+<a href="market/real-estate-and-investing.html">Real estate</a>
+<a href="market/dental-practices.html">Dental practices</a>
+<a href="market/freight-and-trucking.html">Freight and trucking</a>
+</div>
+</section>
+<section id="free" aria-labelledby="freeHeading">
+<div class="line"><h2 id="freeHeading">Free tools</h2><span>In your browser · No account</span></div>
+<div class="grid">
+<a href="market/county-files.html" data-id="county-files" class="tile c4"><small>Real estate</small><strong>Which PDFs are missing?</strong><p>Compare expected names with the files you downloaded. See missing, duplicate and extra names.</p><b>Check files <span>↗</span></b></a>
+<a href="market/dental-recheck.html" data-id="dental-recheck" class="tile c0"><small>Dental</small><strong>Whose status changed?</strong><p>Compare two anonymous lists before tomorrow’s visits. Find changes and missing checks.</p><b>Compare lists <span>↗</span></b></a>
+<a href="market/freight-expiry.html" data-id="freight-expiry" class="tile c3"><small>Freight</small><strong>Does insurance expire before pickup?</strong><p>Compare dates to spot upcoming renewals and past expiries.</p><b>Check dates <span>↗</span></b></a>
+</div></section>
+<div class="line"><h2>All workflows</h2><button id="catalog" class="quiet">Browse all 234 →</button></div>
+</div>
+<div id="goals" hidden></div>
+<div id="results" hidden>
+<div class="line filters">
+<span id="status" role="status"></span>
 <select id="industry" aria-label="Industry"><option value="">All industries</option></select>
 <select id="kind" aria-label="Availability"><option value="">All listings</option><option value="tool">Free tools</option><option value="idea">Custom builds</option></select>
+<button id="reset" class="quiet">Clear</button>
 </div>
-<div class="line"><span id="status" role="status"></span><button id="reset">Clear filters</button></div>
-<section id="cards" aria-label="Workflows"></section>
+<div id="answer"></div>
+<div id="cards" aria-label="Workflow results"></div>
 <button id="more">Show more</button>
-<footer>Custom listings describe possible projects. Availability depends on portal permissions and a feasibility review. Evil Twin reviews requests and builder offers by email. No automatic matching or payment.</footer>
-</main>
-<dialog aria-labelledby="title">
-<div class="line"><span class="tag" id="category"></span><button id="close">Close ×</button></div>
-<h2 id="title"></h2><p id="description"></p>
+<div class="line"><a href="#other" data-id="other">Nothing fits? Describe your task →</a><button class="quiet" id="widen" hidden>Search all industries</button></div>
+</div>
+</section>
+<section id="listing" hidden>
+<div class="crumbs"><button id="back" class="quiet">← Back</button><span>/</span><a id="category"></a></div>
+<div class="layout">
+<div>
+<p class="eyebrow" id="availability"></p>
+<h1 id="title" tabindex="-1"></h1>
+<p id="description" class="lead"></p>
+<section id="custom">
+<dl id="requirements"></dl>
+<p id="portals"></p>
+</section>
 <section id="local">
+<div id="fileCheck"></div>
+<details id="batch"><summary id="batchTitle">Compare a batch</summary>
 <strong id="instructions"></strong>
 <p>Use anonymous references only. Leave out names, private records and credentials. This check runs in your browser and never opens a portal.</p>
 <textarea id="rows" rows="5" aria-label="Batch input" spellcheck="false" autocomplete="off"></textarea>
 <div class="actions"><button class="primary" id="run">Check batch</button><button id="sample">Load sample</button></div>
 <pre id="result" role="status"></pre>
 <a hidden id="save" download="review.txt">Download review ↓</a>
+</details>
 <details id="challenge">
-<summary>Test a builder’s solution</summary>
+<summary>Test a builder’s batch results</summary>
 <p>Run the six fictional inputs through the proposed solution. Compare its decisions here. Use one line per reference, followed by a comma and either review or clear. Clear means the comparison raised no flag.</p>
 <a id="fixture" download>Download inputs and expected decisions (JSON) ↓</a>
 <textarea id="decisions" aria-label="Builder decisions" rows="4" spellcheck="false" autocomplete="off" placeholder="reference,review"></textarea>
@@ -45,24 +98,50 @@
 <pre id="score" role="status"></pre>
 </details>
 </section>
-<section id="custom">
-<p id="portals"></p>
-<p>Studio starts with a $1,500 pilot for one workflow over 30 days, subject to review. Agree on the output, human approvals and success criteria before work begins.</p>
+</div>
+<aside>
+<div class="box" id="step">
+<h2 id="stepTitle">Start with one job</h2>
+<p id="terms"></p>
+<button id="add" class="primary"></button>
+<a href="#plan" data-id="plan" id="reviewPlan">Review my plan →</a>
+</div>
+<div id="next"></div>
+</aside>
+</div>
+<div id="builder"></div>
 </section>
-<hr>
-<label for="role">Send a proposal to Evil Twin</label>
-<select id="role"><option value="request">I need this built for my Mac</option><option value="offer">I can build this</option></select>
+<section id="plan" hidden>
+<button class="quiet" id="return">← Back to workflows</button>
+<h1 tabindex="-1">My plan</h1>
+<p id="storage"></p>
+<div id="steps"></div>
+<p id="planTerms"></p>
+<div class="actions"><a href="market.html" data-id="">Find another workflow →</a><button class="quiet" id="undo" hidden>Undo removal</button></div>
+
+</section>
+<section id="inquiry" hidden><a data-id="" href="market.html">← Marketplace</a><h1 tabindex="-1">Describe your task</h1><p>Tell us what you start with and what would make the job feel finished. An anonymous example is enough.</p></section>
+<section id="proposal" class="box" hidden>
+<h2 id="proposalTitle">Your work order</h2>
+<p id="proposalInfo"></p>
+<details id="edit"><summary>Customize the details</summary>
 <div id="buyer">
 <div class="numbers">
-<label>Cases per week<input id="cases" type="number" min="1" max="100000" value="50"></label>
-<label>Minutes per case<input id="minutes" type="number" min="1" max="1440" value="10"></label>
+<label>Cases per week<input id="cases" type="number" min="1" max="100000"></label>
+<label>Minutes per case<input id="minutes" type="number" min="1" max="1440"></label>
 </div>
 <p id="load" role="status"></p>
 </div>
-<p id="guidance"></p>
-<textarea id="notes" rows="3" maxlength="600" aria-label="Proposal details" spellcheck="false" autocomplete="off"></textarea>
-<p>Use fictional examples only. Your batch stays out of the draft. Tool proposals include the original fictional test and expected results. Review and send in your email app.</p>
-<div class="actions"><a class="primary" id="email">Open email draft ↗</a><a id="brief" download="workflow-brief.txt">Download brief ↓</a></div>
-</dialog>
+<label for="notes" id="guidance"></label>
+<textarea id="notes" rows="3" maxlength="600" spellcheck="false" autocomplete="off"></textarea>
+</details>
+<pre id="preview"></pre>
+<div class="actions"><a class="primary" id="email">Open email draft ↗</a><button id="copy">Copy text</button><a id="brief" download="workflow-brief.txt">Download .txt ↓</a></div>
+<p id="manual">Send to alex@midnightdev.dev when ready. Nothing is sent or charged here.</p>
+</section>
+<div class="sr" id="notice" role="status"></div>
+</main>
+<footer class="wrap"><div class="line"><a href="market.html" data-id="">Workflow marketplace</a><a href="partners.html">Partner program ↗</a></div>
+<p>Studio reviews custom requests and builder offers by email. Projects depend on portal access, permission and feasibility.</p></footer>
 </body>
 </html>

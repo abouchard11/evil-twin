@@ -33,3 +33,4 @@ docs/PLAN-2026-12-27.md
 # Deploy bundle (vercel) deps
 node_modules/
 deploy/.vercel/
+deploy/market/

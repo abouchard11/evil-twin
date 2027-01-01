@@ -122,7 +122,7 @@ eviltwin report --client --out report.html   # Studio scoreboard from the run tr
 - **Recipes** are JSON: a target window, vars, and steps (`click`, `type_text`, `press_key`, `expect`, `wait`, `captcha`, `shell`, …). The bundled `recipes/recaptcha-demo.json` and `recipes/evil-twin-form.json` solve the real reCAPTCHA end to end; `recipes/` is yours to fill. Steps go through the driver in batches, a failed `expect` stops the run, and every run is written to `~/.local/state/eviltwin/runs/`.
 - **The console** (`eviltwin serve`) lists the Mac's windows, shows a screenshot on demand, runs any recipe with one button, and streams the transcript — from a browser or a phone on your network.
 - **Schedules** (`eviltwin schedule add … --at 08:30`) put a recipe on a launchd timetable: daily, on chosen weekdays, or every N minutes. It runs while you're away; the Mac stays yours.
-- **The Studio scoreboard** (`eviltwin report --client --out report.html`) turns the transcripts in `~/.local/state/eviltwin/runs/` into one self-contained page: checks per day, hours saved against a manual baseline, error rate, a 7-day chart, before/after and the per-recipe and per-run receipts. It carries a vendored copy of the [Armature](https://armature.midnightdev.dev) design system (`report/armature/`, MIT) inlined, so the HTML works offline, plus the Evil Twin favicon (inline) and OG/Twitter cards (1200×630 card at `report/og.png`).
+- **The Studio scoreboard** (`eviltwin report --client --out report.html`) turns the transcripts in `~/.local/state/eviltwin/runs/` into one self-contained page: runs per day, estimated time savings against a manual baseline, error rate, a 7-day chart, before/after and the per-recipe and per-run receipts. It carries a vendored copy of the [Armature](https://armature.midnightdev.dev) design system (`report/armature/`, MIT) inlined, so the HTML works offline, plus the Evil Twin favicon (inline) and OG/Twitter cards (1200×630 card at `report/og.png`).
 - Full reference: [docs/CLI.md](docs/CLI.md).
 
 ---
@@ -154,11 +154,13 @@ The same recipe ships as the Hermes skill
 <a id="get-pro"></a>
 ## Workflow marketplace
 
-Open [the marketplace](https://eviltwin.midnightdev.dev/market.html) or open `site/market.html` in a local checkout. Three free tools compare dates, statuses or counts locally. The 231 custom listings are project ideas. Each has a shareable fragment and a common listing ID for buyer requests and builder offers. Studio reviews proposals by email. Opening a draft sends nothing.
+[Find a workflow](https://eviltwin.midnightdev.dev/market.html) or open `site/market.html` locally. Search in your own words or choose an industry. Three tools run in your browser. The other 231 listings are proposed custom builds, subject to review.
 
-Use anonymous references only. The tools compare the rows you supply. They do not retrieve portal data or confirm coverage. Each free tool includes six fictional tests under “Test a builder’s solution”. Download the JSON, run the inputs through a candidate solution and paste its decisions back in. Compare the results before agreeing on a pilot. A match establishes sample behavior only.
+For example, [Real estate](https://eviltwin.midnightdev.dev/market/real-estate-and-investing.html) separates finding an owner, obtaining a deed and [checking a download](https://eviltwin.midnightdev.dev/market/county-files.html). Paste expected PDF names and select files. The checker compares names locally, without reading file contents. Equal counts alone cannot detect a swapped file.
 
-Run `python3 tests/market_browser.py` with Python Playwright and Chrome installed. Keep the static files in `site/` and `deploy/` identical.
+**My plan** remembers selected listing IDs in this browser. Search text, notes, filenames and rows are excluded from storage. The first custom job starts the work order. Review it before sharing. The builder test compares six fictional decisions per tool, with the county test covering count mode only.
+
+Run `cd deploy && node build-market.mjs` to generate landing pages and check source parity. From the repository root run `node tests/guide.mjs`, `node --test tests/file_check.mjs tests/packs.mjs` and `python3 tests/market_browser.py` (Playwright and Chrome). `node tests/market_simulation.mjs` compares search behavior on simulated tasks. `node scripts/evaluate-guide.mjs` previews a separate experiment. Only `--live` sends synthetic requests and catalog descriptions to TypeSafe and requires a configured key and billing.
 
 ## Pro and Studio
 
@@ -186,7 +188,7 @@ Buy Pro: [$99/yr launch](https://buy.stripe.com/dRmbJ14EieK97iK8MM08g0B) · [$19
 
 Agencies & creators: Pro seats at $39/seat/month, or share Evil Twin and keep 50% for 12 months (20% on Studio) — [partner programme](https://eviltwin.midnightdev.dev/partners.html). Start a pilot: [alex@midnightdev.dev](mailto:alex@midnightdev.dev?subject=Evil%20Twin%20Studio%20pilot) or [book 15 minutes](https://calendly.com/alex-midnightdev/30min).
 
-**What stays private:** the hosted **Evil Twin Vision** classifier, the paid recipe packs and the done-for-you Studio work are separate from this repo — the MIT core does not include them. The clip in `assets/` is the demo the repo ships with.
+**What stays private:** the hosted **Evil Twin Vision** classifier and customer-specific Studio work. The public source includes guided Pro template examples. The clip in `assets/` is the demo the repo ships with.
 
 Contributions: see [CLA.md](CLA.md) (`Signed-off-by` sign-off, Apache-style licence).
 

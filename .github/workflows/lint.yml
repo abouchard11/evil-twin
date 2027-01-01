@@ -23,6 +23,12 @@ jobs:
       - name: Unit tests (eviltwin CLI, no driver needed)
         run: python3 tests/test_eviltwin_unit.py
 
+      - name: Marketplace landing pages and local tools
+        run: |
+          node tests/guide.mjs
+          node --test tests/file_check.mjs tests/packs.mjs
+          cd deploy && node build-market.mjs
+
       - name: Recipes are valid JSON with a name
         run: |
           python3 - <<'EOF'

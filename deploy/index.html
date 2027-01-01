@@ -407,7 +407,7 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
         <p class="who">then $795/month for the first three locations ($900 after)</p>
         <ul>
           <li>We put <strong>one workflow</strong> on a Mac mini at your front desk — pick from <a class="link" href="#workflows">231 project ideas</a> (dental verification, freight onboarding, county pulls, or yours)</li>
-          <li>30-day pilot: up to 500 checks and a scoreboard (checks a day, hours saved, error rate)</li>
+          <li>30-day pilot: up to 500 checks and a scoreboard (runs per day, estimated time savings, run error rate)</li>
           <li>A person handles the exceptions; we maintain and fix the recipe</li>
           <li>It runs in your own logins, so no credentials leave your Mac</li>
           <li>Mac mini supplied if you have none (+$600)</li>
@@ -631,24 +631,7 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
   });
 })();
 </script>
-<!-- Partner referrals: remember ?ref=CODE / et_ref cookie (90 days) and stamp Stripe links with client_reference_id -->
-<script>
-(function(){
-  var m=/[?&]ref=([a-zA-Z0-9_-]+)/.exec(location.search);
-  var code=m?m[1].toLowerCase():'';
-  if(!code){ var c=document.cookie.match(/(?:^|;\s*)et_ref=([a-zA-Z0-9_-]+)/); if(c) code=c[1].toLowerCase(); }
-  if(!code) return;
-  try{ document.cookie='et_ref='+encodeURIComponent(code)+'; Path=/; Max-Age='+(90*86400)+'; SameSite=Lax'; }catch(e){}
-  var links=document.querySelectorAll('a[href*="buy.stripe.com"]');
-  for(var i=0;i<links.length;i++){
-    try{
-      var u=new URL(links[i].href, location.href);
-      if(!u.searchParams.get('client_reference_id')) u.searchParams.set('client_reference_id', code);
-      links[i].href=u.toString();
-    }catch(e){}
-  }
-})();
-</script>
+<script src="./referrals.js"></script>
 <script src="./workflows.js"></script>
 <script>
 (function(){
@@ -694,7 +677,8 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
     var a = document.createElement('a'); a.href = 'https://calendly.com/alex-midnightdev/30min'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Discuss feasibility →';
     var m = document.createElement('a'); m.href = 'mailto:alex@midnightdev.dev?subject=' + encodeURIComponent('Evil Twin workflow: ' + o.textContent); m.textContent = 'Email it instead';
     var listing = document.createElement('a');
-    listing.href = './market.html#' + (o.dataset.cat + '-' + o.textContent).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    var slug = (o.dataset.cat + '-' + o.textContent).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    listing.href = location.protocol === 'file:' ? './market.html#' + slug : './market/' + slug + '.html';
     listing.textContent = 'Request or offer this build →';
     cta.appendChild(listing); cta.appendChild(a); cta.appendChild(m);
     out.appendChild(cat); out.appendChild(h); out.appendChild(p); out.appendChild(where); out.appendChild(cta);
