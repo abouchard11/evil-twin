@@ -1,0 +1,599 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-accent="tide">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evil Twin Studio — county record pulls for real-estate wholesalers</title>
+  <meta name="description" content="Done-for-you macOS agent that pulls tax-delinquent, probate, absentee and vacant lists from county assessor, treasurer and recorder sites. Deed PDFs, one clean CSV, deduped, skip-trace ready. $1,500 30-day pilot.">
+  <meta name="theme-color" content="#0A0A0B">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230B1220'/%3E%3Cpath d='M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z' fill='none' stroke='%23B8C7E0' stroke-width='7' stroke-linejoin='round'/%3E%3Cg transform='translate(8,2)'%3E%3Cpath d='M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z' fill='%234F8CFF' stroke='%23EAF2FF' stroke-width='6' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Evil Twin">
+  <meta property="og:title" content="Evil Twin Studio — county record pulls">
+  <meta property="og:description" content="Weekly county pulls for wholesalers: tax-delinquent, probate, absentee, vacant, deeds and notices into one clean CSV. $1,500 30-day pilot.">
+  <meta property="og:url" content="https://eviltwin.midnightdev.dev/vertical-county.html">
+  <meta property="og:image" content="https://eviltwin.midnightdev.dev/assets/share/thumbnail-1280x720.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Evil Twin Studio — county record pulls">
+  <meta name="twitter:description" content="Weekly county pulls for wholesalers, run from your Mac. $1,500 pilot, then $600 a month founding.">
+  <meta name="twitter:image" content="https://eviltwin.midnightdev.dev/assets/share/thumbnail-1280x720.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,400..700;1,400..700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>(function(){try{var d=document.documentElement,t=localStorage.getItem('armature-theme');if(t)d.setAttribute('data-theme',t);var a=localStorage.getItem('armature-accent');if(a)d.setAttribute('data-accent',a);d.classList.add('js')}catch(e){document.documentElement.classList.add('js')}})();</script>
+  <link rel="stylesheet" href="../report/armature/tokens.css">
+  <link rel="stylesheet" href="../report/armature/base.css">
+  <link rel="stylesheet" href="../report/armature/components.css">
+  <link rel="stylesheet" href="../report/armature/effects.css">
+  <script src="../report/armature/armature.js" defer></script>
+  <style>
+    html{overflow-x:clip}
+
+    /* Stats band — ranges need a smaller step than the kit's 5xl numeral. */
+    .et-stats .stat__value{font-size:var(--text-3xl)}
+
+    /* Product mock: county pull queue and run log */
+    .et-mock{display:flex;flex-direction:column;gap:var(--sp-3);padding:var(--sp-4) var(--sp-5) var(--sp-5);min-height:19rem}
+    .et-mock__head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--sp-3);flex-wrap:wrap}
+    .et-mock__label{margin:0;font-family:var(--font-mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+    .et-mock__title{margin:.3rem 0 0;font-size:var(--text-lg);font-weight:600;letter-spacing:var(--tracking-tight);line-height:1.25;color:var(--ink)}
+    .et-rows{display:flex;flex-direction:column}
+    .et-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-2) var(--sp-3);align-items:center;padding:.65rem 0;border-top:1px solid var(--line)}
+    .et-row:first-child{border-top:0;padding-top:.15rem}
+    .et-row__name{margin:0;font-size:var(--text-sm);font-weight:600;letter-spacing:-.01em;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .et-row__sub{margin:.15rem 0 0;font-family:var(--font-mono);font-size:10.5px;letter-spacing:.02em;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .et-row .badge{font-size:10px;padding:.34em .62em}
+    .et-mock__foot{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .5rem;padding-top:var(--sp-3);border-top:1px solid var(--line);margin-top:auto}
+    .et-mock__foot .badge{font-size:10px;padding:.34em .62em}
+    .et-arrow{font-family:var(--font-mono);font-size:11px;color:var(--ink-3)}
+    .et-log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+    .et-log li{display:grid;grid-template-columns:1rem minmax(0,1fr);gap:var(--sp-3);align-items:start;padding:.6rem 0;border-top:1px solid var(--line);font-size:var(--text-sm);line-height:1.45;color:var(--ink-2)}
+    .et-log li:first-child{border-top:0}
+    .et-log li .icon{margin-top:.2em;color:var(--accent-text)}
+
+    /* Pilot steps */
+    .et-steps{counter-reset:step;list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-4)}
+    .et-steps li{counter-increment:step;position:relative;padding-left:2.8rem;min-width:0}
+    .et-steps li::before{content:counter(step,decimal-leading-zero);position:absolute;left:0;top:0;width:2rem;height:2rem;border-radius:var(--radius-full);display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);font-size:11px;font-weight:500;color:var(--accent-text);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent-line)}
+    .et-steps h3{margin:0 0 .2rem;font-size:var(--text-lg);font-weight:600;letter-spacing:var(--tracking-tight);line-height:1.3;color:var(--ink)}
+    .et-steps p{margin:0;font-size:var(--text-sm);line-height:1.55;color:var(--ink-2);max-width:44ch}
+    .et-step-wk{display:block;margin-bottom:.15rem;font-family:var(--font-mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+
+    /* Scoreboard: before/after plus the sample run */
+    .et-proof{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:var(--sp-4);align-items:start}
+    .et-proof__col{display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
+    .et-proof .compare__value{font-size:var(--text-3xl)}
+    .et-proof__card{display:flex;flex-direction:column;gap:var(--sp-4);min-width:0}
+    .et-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-2)}
+    .et-kpi{min-width:0;padding:var(--sp-3);border-radius:var(--radius-md);background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line)}
+    .et-kpi__label{margin:0;font-family:var(--font-mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;line-height:1.3;color:var(--ink-3)}
+    .et-kpi__value{display:flex;align-items:baseline;flex-wrap:wrap;gap:.3em .4em;margin:.35rem 0 0;font-size:var(--text-xl);font-weight:600;letter-spacing:var(--tracking-tight);line-height:1.1;color:var(--ink);font-variant-numeric:tabular-nums}
+    .et-kpi__value .delta{font-size:10px;padding:.18em .55em}
+
+    /* Pricing: two cards, not three */
+    .et-pricing .pricing__grid{grid-template-columns:repeat(2,minmax(0,1fr));max-width:56rem;margin-inline:auto}
+
+    .et-fine{max-width:46rem;margin:var(--sp-6) auto 0;text-align:center;color:var(--ink-3);font-size:var(--text-sm);line-height:1.55}
+    .et-band-mail{margin:0;font-family:var(--font-mono);font-size:var(--text-xs);color:color-mix(in srgb,var(--bg) 62%,transparent)}
+    .et-band-mail a{color:var(--bg);text-decoration:underline;text-underline-offset:3px}
+
+    /* Two-word wordmark: the kit's 17.5vw clips mid-word. */
+    .footer__wordmark{font-size:clamp(2.75rem,10.5vw,10.5rem);letter-spacing:-.05em}
+
+    @media (max-width:1024px){
+      .et-proof{grid-template-columns:1fr}
+    }
+    @media (max-width:720px){
+      .et-pricing .pricing__grid{grid-template-columns:1fr;max-width:30rem}
+    }
+    @media (max-width:560px){
+      .et-kpis{grid-template-columns:1fr}
+      .et-kpi{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3)}
+      .et-kpi__value{margin:0}
+    }
+  </style>
+</head>
+<body>
+  <div class="scroll-progress" data-scroll-progress aria-hidden="true"></div>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <!-- Nav -->
+  <header class="site-nav" data-nav>
+    <div class="container">
+      <div class="nav">
+        <a class="nav__brand" href="#main" aria-label="Evil Twin Studio, top of page">
+          <svg class="nav__mark" viewBox="0 0 100 100" aria-hidden="true">
+            <path d="M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+            <circle cx="80" cy="18" r="8" fill="var(--accent-hi)"/>
+          </svg>
+          Evil Twin <span>Studio</span>
+        </a>
+        <nav class="nav__links" aria-label="Primary">
+          <a class="nav__link" href="#how">How it works</a>
+          <a class="nav__link" href="#pricing">Pricing</a>
+          <a class="nav__link" href="#faq">FAQ</a>
+        </nav>
+        <div class="nav__actions">
+          <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle light and dark theme" aria-pressed="false">
+            <svg class="icon icon--sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+            <svg class="icon icon--moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+          </button>
+          <a class="btn btn--secondary btn--sm hide-sm" href="./index.html">Back to site</a>
+          <a class="btn btn--primary btn--sm hide-sm" href="https://calendly.com/alex-midnightdev/30min">Book a call</a>
+          <button class="nav__toggle icon-btn" type="button" data-nav-toggle aria-controls="nav-panel" aria-expanded="false" aria-label="Open menu">
+            <span></span><span></span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="nav__panel" id="nav-panel" data-nav-panel>
+      <a class="nav__link" href="#how">How it works</a>
+      <a class="nav__link" href="#proof">Scoreboard</a>
+      <a class="nav__link" href="#pricing">Pricing</a>
+      <a class="nav__link" href="#faq">FAQ</a>
+      <div class="btn-group" style="margin-top:var(--sp-4);">
+        <a class="btn btn--primary btn--block" href="https://calendly.com/alex-midnightdev/30min">Book a 15-minute call</a>
+        <a class="btn btn--ghost btn--block" href="./index.html">Back to main site</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <!-- Hero -->
+    <section class="hero">
+      <div class="bg-aurora" aria-hidden="true"></div>
+      <div class="bg-grid" aria-hidden="true"></div>
+      <div class="container">
+        <div class="hero__inner">
+          <div class="hero__copy">
+            <span class="badge badge--accent hero__badge"><span class="badge__dot badge__dot--pulse"></span>Studio · County record pulls</span>
+            <h1 class="display hero__title" data-split>The county list, <em>pulled</em> without you.</h1>
+            <p class="lead hero__lead">Studio drives your Mac through the assessor, treasurer and recorder sites you already use — tax-delinquent, probate, absentee and vacant lists, deed PDFs, one clean CSV, deduped, ready for skip-trace.</p>
+            <div class="hero__actions">
+              <a class="btn btn--primary btn--lg" href="https://calendly.com/alex-midnightdev/30min">Book a 15-minute call<svg class="icon icon--arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+              <a class="btn btn--secondary btn--lg" href="https://buy.stripe.com/aFa6oH2wabxXcD4bYY08g0D">Start the $1,500 pilot</a>
+            </div>
+            <p class="hero__meta"><span>30-day pilot</span><span>·</span><span>$1,500</span><span>·</span><span>installs on your Mac</span></p>
+          </div>
+
+          <div class="hero__visual">
+            <div class="window float">
+              <div class="window__bar">
+                <span class="window__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="window__url">evil twin · county pull / tue 06:00</span>
+              </div>
+              <div class="window__body et-mock">
+                <div class="et-mock__head">
+                  <div>
+                    <p class="et-mock__label">This week's pull</p>
+                    <p class="et-mock__title">4 counties, 3 list types</p>
+                  </div>
+                  <span class="badge badge--accent"><span class="badge__dot badge__dot--pulse"></span>Running</span>
+                </div>
+                <div class="et-rows">
+                  <div class="et-row">
+                    <div style="min-width:0;">
+                      <p class="et-row__name">San Bernardino, CA</p>
+                      <p class="et-row__sub">Tax delinquent · 418 rows</p>
+                    </div>
+                    <span class="badge badge--accent">CSV</span>
+                  </div>
+                  <div class="et-row">
+                    <div style="min-width:0;">
+                      <p class="et-row__name">Maricopa, AZ</p>
+                      <p class="et-row__sub">Probate · 36 rows</p>
+                    </div>
+                    <span class="badge badge--accent">CSV</span>
+                  </div>
+                  <div class="et-row">
+                    <div style="min-width:0;">
+                      <p class="et-row__name">Harris, TX</p>
+                      <p class="et-row__sub">Absentee · 211 rows</p>
+                    </div>
+                    <span class="badge badge--accent">CSV</span>
+                  </div>
+                  <div class="et-row">
+                    <div style="min-width:0;">
+                      <p class="et-row__name">Cuyahoga, OH</p>
+                      <p class="et-row__sub">Vacant · recaptcha.aspx</p>
+                    </div>
+                    <span class="badge">Pulling</span>
+                  </div>
+                </div>
+                <div class="et-mock__foot">
+                  <span class="badge">CSV</span>
+                  <span class="et-arrow" aria-hidden="true">→</span>
+                  <span class="badge">Deduped</span>
+                  <span class="et-arrow" aria-hidden="true">→</span>
+                  <span class="badge">CRM</span>
+                  <span class="et-arrow" aria-hidden="true">→</span>
+                  <span class="badge badge--accent">Skip-trace</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- What it costs today -->
+    <section class="section section--tight" aria-labelledby="cost-title">
+      <div class="container">
+        <h2 class="sr-only" id="cost-title">What county research costs today</h2>
+        <div class="stats et-stats" data-reveal data-stagger>
+          <div class="stat">
+            <p class="stat__value" data-count="3143">3,143</p>
+            <p class="stat__label">County assessor, treasurer and recorder sites — each with its own search and reCAPTCHA</p>
+          </div>
+          <div class="stat">
+            <p class="stat__value">$160–$960</p>
+            <p class="stat__label">A month of offshore VA time — 40 to 160 hours at $4–$15/hr</p>
+          </div>
+          <div class="stat">
+            <p class="stat__value">$99</p>
+            <p class="stat__label">PropStream a month, before the county hours and deed fees are counted</p>
+          </div>
+          <div class="stat">
+            <p class="stat__value">40–160 h</p>
+            <p class="stat__label">Of VA time a month, once the weekly pull runs itself</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section class="section" id="how">
+      <div class="container">
+        <div class="section__head" data-reveal>
+          <p class="eyebrow">01 — What Studio does</p>
+          <h2 class="headline">The parts of the pull you <em>stop doing</em>.</h2>
+          <p class="lead">Four things stand between a county website and a skip-trace file. Studio does each one in your browser, on your Mac, without a shared scraper.</p>
+        </div>
+        <div class="bento" data-stagger>
+          <article class="card card--spotlight bento__item bento__item--wide" data-spotlight data-reveal>
+            <span class="card__icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg></span>
+            <h3 class="card__title">reCAPTCHA and per-county logins</h3>
+            <p class="card__text">Every county built its own search, its own session and its own reCAPTCHA. Studio signs in, solves the challenge — San Bernardino's recaptcha.aspx included — and keeps the session alive in the browser on your Mac.</p>
+            <div class="cluster" style="margin-top:var(--sp-4);gap:var(--sp-2);">
+              <span class="badge">recaptcha.aspx</span>
+              <span class="badge">Your browser session</span>
+              <span class="badge">No shared scraper IPs</span>
+            </div>
+          </article>
+          <article class="card card--spotlight bento__item bento__item--wide" data-spotlight data-reveal>
+            <span class="card__icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 12v5"/><path d="M9.5 14.5L12 17l2.5-2.5"/></svg></span>
+            <h3 class="card__title">Deeds and mortgages, as PDFs</h3>
+            <p class="card__text">When a list says there is a deed, Studio downloads it at checkout — named by parcel, county and date, filed in that county's folder. Sheriff sale notices and tax-sale notices come down on the same pass.</p>
+            <div class="cluster" style="margin-top:var(--sp-4);gap:var(--sp-2);">
+              <span class="badge">Paid PDFs at county cost</span>
+              <span class="badge">Named by parcel</span>
+            </div>
+          </article>
+          <article class="card card--spotlight bento__item" data-spotlight data-reveal>
+            <span class="card__icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 14.5h18M9 9.5V20"/></svg></span>
+            <h3 class="card__title">One CSV, every county</h3>
+            <p class="card__text">Each county names its columns differently. Studio maps them to one schema: parcel, owner, mailing address, situs, list type, source URL, date pulled.</p>
+          </article>
+          <article class="card card--spotlight bento__item" data-spotlight data-reveal>
+            <span class="card__icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg></span>
+            <h3 class="card__title">Dedupe before the CRM</h3>
+            <p class="card__text">Owners are matched by parcel and mailing address across lists and weeks, so a re-recorded deed does not land as a second lead.</p>
+          </article>
+          <article class="card card--spotlight bento__item" data-spotlight data-reveal>
+            <span class="card__icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></span>
+            <h3 class="card__title">Skip-trace prep</h3>
+            <p class="card__text">Output is shaped for BatchData and TLO portal uploads — name, address, county, list reason — so the file goes straight into your skip-trace queue.</p>
+          </article>
+          <article class="card card--flat bento__item bento__item--full" data-reveal>
+            <p class="eyebrow">Every week</p>
+            <h3 class="card__title" style="margin-top:var(--sp-3);">What a weekly pull covers</h3>
+            <p class="card__text">You name the counties and the day. Studio runs before you sit down, leaves the CSV where your CRM can take it, and logs what it pulled.</p>
+            <div class="cluster" style="margin-top:var(--sp-4);gap:var(--sp-2);">
+              <span class="badge">Tax delinquent</span>
+              <span class="badge">Probate</span>
+              <span class="badge">Absentee</span>
+              <span class="badge">Vacant</span>
+              <span class="badge">Sheriff sale</span>
+              <span class="badge">Tax sale</span>
+              <span class="badge">Deeds</span>
+              <span class="badge">Mortgages</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- The 30-day pilot — split -->
+    <section class="section" id="pilot">
+      <div class="container">
+        <div class="split split--sticky">
+          <div class="split__content" data-reveal>
+            <p class="eyebrow">02 — The pilot</p>
+            <h2 class="headline">Thirty days to see if it <em>beats</em> the way you pull now.</h2>
+            <p class="lead">We install Evil Twin on your Mac, build one workflow with you end to end, and run it beside your current process. Day 30 is a decision, not a renewal.</p>
+            <ol class="et-steps">
+              <li>
+                <h3><span class="et-step-wk">Week 1</span>Install and pick the work</h3>
+                <p>We sit with you on the counties and the list types you actually pull, then put Evil Twin on your Mac or an office Mac mini.</p>
+              </li>
+              <li>
+                <h3><span class="et-step-wk">Week 2</span>Build one workflow end to end</h3>
+                <p>Your assessor search, your reCAPTCHA, your deed downloads, one CSV, deduped, skip-trace file prepped. Tested on a real week of records.</p>
+              </li>
+              <li>
+                <h3><span class="et-step-wk">Week 3</span>Run it beside the old way</h3>
+                <p>You keep the VA or the routine going. Both outputs land on the same sheet, so the comparison is line by line.</p>
+              </li>
+              <li>
+                <h3><span class="et-step-wk">Week 4</span>Hand over the scoreboard</h3>
+                <p>Lists and pulls, hours saved, error rate, seven-day trend. If it is not better than your current process, you don't continue.</p>
+              </li>
+            </ol>
+            <div class="hero__actions">
+              <a class="btn btn--primary" href="https://buy.stripe.com/aFa6oH2wabxXcD4bYY08g0D">Start the $1,500 pilot</a>
+              <a class="btn btn--ghost" href="https://calendly.com/alex-midnightdev/30min">Book a 15-minute call</a>
+            </div>
+          </div>
+          <div class="split__media" data-reveal="scale">
+            <div class="window">
+              <div class="window__bar">
+                <span class="window__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="window__url">evil twin · run log / san bernardino</span>
+              </div>
+              <div class="window__body et-mock">
+                <div class="et-mock__head">
+                  <div>
+                    <p class="et-mock__label">Example run</p>
+                    <p class="et-mock__title">Tax delinquent · San Bernardino</p>
+                  </div>
+                  <span class="badge badge--accent">Done</span>
+                </div>
+                <ul class="et-log">
+                  <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Opened the assessor search for tax-delinquent parcels</li>
+                  <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Signed in — session stays in your browser</li>
+                  <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Solved the county reCAPTCHA</li>
+                  <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Read 418 parcels into one table</li>
+                  <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Downloaded 12 deed PDFs at checkout</li>
+                  <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Wrote the CSV, dropped 3 duplicate owners</li>
+                  <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Prepped the BatchData skip-trace file</li>
+                </ul>
+                <div class="et-mock__foot">
+                  <span class="badge">418 rows</span>
+                  <span class="badge">12 PDFs</span>
+                  <span class="badge badge--accent">Skip-trace ready</span>
+                </div>
+              </div>
+            </div>
+            <p class="caption" style="margin:var(--sp-3) 0 0;">An example run: one county, one list, start to finish.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Scoreboard -->
+    <section class="section" id="proof">
+      <div class="container">
+        <div class="section__head" data-reveal>
+          <p class="eyebrow">03 — Scoreboard</p>
+          <h2 class="headline">The pilot ends with <em>numbers</em>, not a handshake.</h2>
+          <p class="lead">Lists pulled, hours saved, error rate, seven-day trend — read from your own runs. The report below is the demo, filled with sample runs.</p>
+        </div>
+        <div class="et-proof" data-reveal>
+          <div class="et-proof__col">
+            <p class="eyebrow">Cost of the lists</p>
+            <div class="compare">
+              <div class="compare__side">
+                <p class="compare__label">Today</p>
+                <p class="compare__value">$160–$960</p>
+                <p class="compare__note">a month in offshore hours — 40 to 160 hours of VA time, or your own evenings in four county tabs.</p>
+              </div>
+              <div class="compare__side compare__side--after">
+                <p class="compare__label">After the pilot</p>
+                <p class="compare__value">$600</p>
+                <p class="compare__note">a month at the founding rate. Weekly pulls, deeds at county cost, and a scoreboard you can open any time.</p>
+              </div>
+            </div>
+            <p class="caption">Offshore VA $4–$15/hr, 40–160 hours a month. US agency $30–$60/hr. County per-document fees are extra either way.</p>
+          </div>
+
+          <div class="card card--pad-lg et-proof__card">
+            <div class="et-mock__head">
+              <div>
+                <p class="et-mock__label">Sample run · 7 days</p>
+                <p class="et-mock__title">County pull scoreboard</p>
+              </div>
+              <span class="badge">Demo data</span>
+            </div>
+            <div class="et-kpis">
+              <div class="et-kpi">
+                <p class="et-kpi__label">Lists pulled</p>
+                <p class="et-kpi__value">6 <span class="delta delta--up">+2</span></p>
+              </div>
+              <div class="et-kpi">
+                <p class="et-kpi__label">Hours saved</p>
+                <p class="et-kpi__value">9.4 <span class="delta delta--up">+1.8</span></p>
+              </div>
+              <div class="et-kpi">
+                <p class="et-kpi__label">Error rate</p>
+                <p class="et-kpi__value">2.1% <span class="delta delta--up">−0.9</span></p>
+              </div>
+            </div>
+            <div class="chart" role="img" aria-label="Sample seven-day scoreboard of lists pulled: six on Monday, seven on Tuesday, six on Wednesday, eight on Thursday, seven on Friday, nine on Saturday and seven on Sunday.">
+              <div class="chart__plot">
+                <span class="bar" style="--v:.6" data-value="6 lists"><span class="bar__fill"></span></span>
+                <span class="bar" style="--v:.7" data-value="7 lists"><span class="bar__fill"></span></span>
+                <span class="bar" style="--v:.6" data-value="6 lists"><span class="bar__fill"></span></span>
+                <span class="bar" style="--v:.8" data-value="8 lists"><span class="bar__fill"></span></span>
+                <span class="bar" style="--v:.7" data-value="7 lists"><span class="bar__fill"></span></span>
+                <span class="bar" style="--v:.9" data-value="9 lists"><span class="bar__fill"></span></span>
+                <span class="bar bar--muted" style="--v:.7" data-value="7 lists"><span class="bar__fill"></span></span>
+              </div>
+              <div class="chart__axis" aria-hidden="true">
+                <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+              </div>
+            </div>
+            <div class="cluster" style="justify-content:space-between;">
+              <a class="btn btn--secondary btn--sm" href="/report/demo.html">Open the demo report<svg class="icon icon--arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+              <span class="caption">Sample runs, not your county.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pricing -->
+    <section class="section" id="pricing">
+      <div class="container">
+        <div class="section__head section__head--center" data-reveal>
+          <p class="eyebrow">04 — Pricing</p>
+          <h2 class="headline">One pilot, then a <em>founding</em> rate.</h2>
+          <p class="lead">The pilot is a one-off. If it holds up, the monthly price stays at $600 for county-pull shops while founding spots last. List is $795 a month.</p>
+        </div>
+        <div class="pricing et-pricing">
+          <div class="pricing__grid" data-reveal data-stagger>
+            <article class="price-card" data-reveal>
+              <p class="price-card__name">30-day pilot</p>
+              <p class="price">
+                <span class="price__currency">$</span>
+                <span class="price__amount">1,500</span>
+                <span class="price__per">one time</span>
+              </p>
+              <p class="price-card__desc">We install Evil Twin, build one workflow with you end to end, and hand over the scoreboard at day 30.</p>
+              <ul class="check-list price-card__list">
+                <li>Install on your Mac, or an office Mac mini</li>
+                <li>One full pull workflow: your counties, your lists</li>
+                <li>Four weekly runs beside your current process</li>
+                <li>Live scoreboard: lists, hours, errors, 7-day trend</li>
+                <li>Handover so your team can change the schedule</li>
+              </ul>
+              <div class="price-card__cta">
+                <a class="btn btn--secondary btn--block" href="https://buy.stripe.com/aFa6oH2wabxXcD4bYY08g0D">Start the $1,500 pilot</a>
+              </div>
+            </article>
+            <article class="price-card price-card--featured" data-reveal>
+              <span class="badge badge--accent price-card__badge">Founding · county pulls</span>
+              <p class="price-card__name">Studio monthly</p>
+              <p class="price">
+                <span class="price__currency">$</span>
+                <span class="price__amount">600</span>
+                <span class="price__per">/ month</span>
+              </p>
+              <p class="price-card__desc">After the pilot, for as long as you stay. $795 a month at list once founding spots fill.</p>
+              <ul class="check-list price-card__list">
+                <li>Weekly pulls on the schedule you set</li>
+                <li>New counties and list types as recipes</li>
+                <li>Deed and mortgage PDFs, downloaded at checkout</li>
+                <li>CSV normalise, dedupe and skip-trace prep</li>
+                <li>Scoreboard updated with every run</li>
+              </ul>
+              <div class="price-card__cta">
+                <a class="btn btn--primary btn--block" href="https://calendly.com/alex-midnightdev/30min">Book a 15-minute call</a>
+              </div>
+            </article>
+          </div>
+          <p class="et-fine">County per-document fees are passed through at cost and capped per pull. You keep your CRM, PropStream and BatchData — Studio replaces the hours spent pulling records, not the tools you already pay for.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section" id="faq">
+      <div class="container container--narrow">
+        <div class="section__head section__head--center" data-reveal>
+          <p class="eyebrow">05 — FAQ</p>
+          <h2 class="headline">Questions, answered.</h2>
+          <p class="lead">The six things wholesalers ask before the install. Anything else goes in the 15-minute call.</p>
+        </div>
+        <div class="faq" data-accordion="single" data-reveal>
+          <details class="faq__item" open>
+            <summary class="faq__q">Is it Mac only?<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>Yes. Evil Twin runs on macOS, Intel or Apple silicon, because it drives the browser session you already log into at the county. An office Mac mini on a shelf works well as the always-on machine — you don't have to give up your laptop.</p></div>
+          </details>
+          <details class="faq__item">
+            <summary class="faq__q">Which counties does it cover?<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>Any county whose assessor, treasurer or recorder publishes a searchable site — and all 3,143 of them are built differently. The pilot starts with the three to six counties you farm. After that, each new county is a recipe we add and test once, and it runs every week from then on.</p></div>
+          </details>
+          <details class="faq__item">
+            <summary class="faq__q">Can it get past reCAPTCHA? Does it use my logins?<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>Yes, and yes. Studio runs in your own browser session, signed in as you, and solves the county's reCAPTCHA on the page — no CAPTCHA farm and no shared IP pool. Logins and cookies stay on your Mac.</p></div>
+          </details>
+          <details class="faq__item">
+            <summary class="faq__q">Who pays the county deed fees?<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>You do, at cost. Each recorder charges its own per-document fee at checkout. You set a cap per pull, and every receipt lands in the run log and the scoreboard.</p></div>
+          </details>
+          <details class="faq__item">
+            <summary class="faq__q">What about security?<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>The app lives on your machine and works inside your browser profile. We don't hold your county logins or your CRM. During the pilot we build the workflow with you on a screen share, and you can see every file it writes.</p></div>
+          </details>
+          <details class="faq__item">
+            <summary class="faq__q">What exactly does the pilot include?<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>Install, one workflow built end to end, four weekly runs, the scoreboard, and a handover so you or your VA can change the county list and the schedule. It is $1,500 once. If it doesn't beat your current process at day 30, you don't continue.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA band -->
+    <section class="section">
+      <div class="container">
+        <div class="cta-band cta-band--invert" data-reveal="scale">
+          <p class="eyebrow">30-day pilot</p>
+          <h2 class="headline">One extra assignment <em>covers</em> a year.</h2>
+          <p class="lead cta-band__lead">The pilot is $1,500 once. Run it against the list you already pay for. If it doesn't beat the old way in 30 days, you don't continue.</p>
+          <div class="hero__actions" style="justify-content:center;">
+            <a class="btn btn--primary btn--lg" href="https://calendly.com/alex-midnightdev/30min">Book a 15-minute call<svg class="icon icon--arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+            <a class="btn btn--secondary btn--lg" href="https://buy.stripe.com/aFa6oH2wabxXcD4bYY08g0D">Start the $1,500 pilot</a>
+          </div>
+          <p class="et-band-mail">Prefer email? <a href="mailto:alex@midnightdev.dev?subject=Evil%20Twin%20Studio%20%E2%80%94%20county%20pulls">alex@midnightdev.dev</a></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer__grid">
+        <div class="footer__brand">
+          <a class="nav__brand" href="#main" aria-label="Evil Twin Studio, top of page">
+            <svg class="nav__mark" viewBox="0 0 100 100" aria-hidden="true">
+              <path d="M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+              <circle cx="80" cy="18" r="8" fill="var(--accent-hi)"/>
+            </svg>
+            Evil Twin
+          </a>
+          <p class="footer__about">Studio is the done-for-you version of Evil Twin: county records pulled on your Mac, on schedule, into one clean CSV. Built for wholesalers and small investment shops.</p>
+        </div>
+        <div class="footer__col">
+          <p class="footer__label">Studio</p>
+          <a href="#how">How it works</a>
+          <a href="#proof">Scoreboard</a>
+          <a href="#pricing">Pricing</a>
+          <a href="#faq">FAQ</a>
+        </div>
+        <div class="footer__col">
+          <p class="footer__label">Product</p>
+          <a href="./index.html">Home</a>
+          <a href="./account.html">Pro account</a>
+          <a href="/report/demo.html">Demo report</a>
+          <a href="https://github.com/abouchard11/evil-twin">GitHub</a>
+        </div>
+        <div class="footer__col">
+          <p class="footer__label">Contact</p>
+          <a href="mailto:alex@midnightdev.dev">alex@midnightdev.dev</a>
+          <a href="https://calendly.com/alex-midnightdev/30min">Book 15 minutes</a>
+          <a href="https://buy.stripe.com/aFa6oH2wabxXcD4bYY08g0D">Start the pilot</a>
+        </div>
+      </div>
+      <div class="footer__bottom">
+        <span>© <span data-year>2026</span> Evil Twin</span>
+        <span class="mono">Styled with <a href="https://armature.midnightdev.dev">Armature</a> · MIT</span>
+      </div>
+    </div>
+    <div class="footer__wordmark" aria-hidden="true">EVIL TWIN</div>
+  </footer>
+
+  <div class="grain" aria-hidden="true"></div>
+</body>
+</html>

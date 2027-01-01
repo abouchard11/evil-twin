@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-accent="tide">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evil Twin Studio — Dental insurance verification, done on your Mac</title>
+  <meta name="description" content="A macOS agent at the front desk: signs in to Delta Dental, MetLife, Cigna, Guardian, UHC, Aetna and Availity with your logins, clears authenticator-app 2FA, and writes benefits, deductibles and maximums into your PMS or sheet. $1,500 30-day pilot, then $795 a month.">
+  <meta name="theme-color" content="#0A0A0B">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230B1220'/%3E%3Cpath d='M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z' fill='none' stroke='%23B8C7E0' stroke-width='7' stroke-linejoin='round'/%3E%3Cg transform='translate(8,2)'%3E%3Cpath d='M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z' fill='%234F8CFF' stroke='%23EAF2FF' stroke-width='6' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="canonical" href="https://eviltwin.midnightdev.dev/vertical-dental.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Evil Twin Studio">
+  <meta property="og:title" content="Evil Twin Studio — Dental insurance verification">
+  <meta property="og:description" content="An agent on a Mac at the front desk verifies benefits in your own logged-in browser sessions, clears authenticator-app 2FA and writes the numbers into your PMS or sheet. 30-day pilot, $1,500.">
+  <meta property="og:url" content="https://eviltwin.midnightdev.dev/vertical-dental.html">
+  <meta property="og:image" content="https://eviltwin.midnightdev.dev/assets/share/thumbnail-1280x720.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Evil Twin Studio — Dental insurance verification">
+  <meta name="twitter:description" content="Dental benefits verified before the patient arrives. A macOS agent for Delta Dental, MetLife, Cigna, Guardian, UHC, Aetna and Availity.">
+  <meta name="twitter:image" content="https://eviltwin.midnightdev.dev/assets/share/thumbnail-1280x720.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,400..700;1,400..700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>(function(){try{var d=document.documentElement,t=localStorage.getItem('armature-theme');if(t)d.setAttribute('data-theme',t);var a=localStorage.getItem('armature-accent');if(a)d.setAttribute('data-accent',a);d.classList.add('js')}catch(e){document.documentElement.classList.add('js')}})();</script>
+  <link rel="stylesheet" href="../report/armature/tokens.css">
+  <link rel="stylesheet" href="../report/armature/base.css">
+  <link rel="stylesheet" href="../report/armature/components.css">
+  <link rel="stylesheet" href="../report/armature/effects.css">
+  <script src="../report/armature/armature.js" defer></script>
+  <style>
+    /* Evil Twin Studio — dental insurance verification vertical.
+       Built on Armature (MIT) — https://armature.midnightdev.dev
+       Page-level styles only. Every colour, size and radius is a kit token. */
+
+    html { overflow-x: clip; }
+
+    /* Hero mock: today's queue */
+    .queue { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+    .queue li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) auto; align-items: center; gap: var(--sp-2); padding: .6rem 0; border-top: 1px solid var(--line); min-width: 0; }
+    .queue li:first-child { border-top: 0; padding-top: 0; }
+    .queue__who { font-size: var(--text-xs); font-weight: 600; letter-spacing: -.01em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .queue__payer { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .queue__state { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-text); white-space: nowrap; }
+    .queue__state--hold { color: var(--ink-2); }
+    .queue__state--hold::before { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: var(--radius-full); background: var(--ink-2); margin-right: .45em; vertical-align: 1px; }
+    .mock-note { margin: 0; font-family: var(--font-mono); font-size: 10.5px; line-height: 1.6; color: var(--ink-3); overflow-wrap: anywhere; }
+
+    /* Pilot steps (the 30-day sequence) */
+    .pilot-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-5); counter-reset: ps; }
+    .pilot-steps li { position: relative; padding-left: 2.75rem; counter-increment: ps; }
+    .pilot-steps li::before { content: counter(ps); position: absolute; left: 0; top: 0; width: 1.85rem; height: 1.85rem; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent-line); font-family: var(--font-mono); font-size: .78rem; font-weight: 500; }
+    .pilot-steps .wk { margin: 0 0 .25rem; font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+    .pilot-steps h3 { margin: 0 0 .25rem; font-size: var(--text-lg); font-weight: 600; letter-spacing: var(--tracking-tight); line-height: 1.3; color: var(--ink); }
+    .pilot-steps p { margin: 0; font-size: var(--text-sm); line-height: 1.6; color: var(--ink-2); max-width: 52ch; }
+
+    /* Scoreboard section */
+    .tile-kicker { margin: 0 0 var(--sp-2); font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+    .score-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: var(--sp-4); align-items: stretch; margin-top: var(--sp-4); }
+    .score-grid > .card { display: flex; flex-direction: column; min-width: 0; }
+    .tally { display: flex; flex-direction: column; margin-top: var(--sp-2); }
+    .tally__row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); flex-wrap: wrap; padding: .8rem 0; border-top: 1px solid var(--line); }
+    .tally__row:first-child { border-top: 0; padding-top: 0; }
+    .tally__label { font-size: var(--text-sm); color: var(--ink-2); }
+    .tally__out { display: inline-flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+    .tally__val { font-size: var(--text-lg); font-weight: 600; letter-spacing: -.01em; color: var(--ink); }
+    .score-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap; margin-top: var(--sp-6); }
+    @media (max-width: 860px) { .score-grid { grid-template-columns: 1fr; } }
+
+    /* Pricing: two plans */
+    .plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); align-items: stretch; max-width: 58rem; margin-inline: auto; }
+    @media (max-width: 860px) { .plans { grid-template-columns: 1fr; max-width: 30rem; } }
+
+    /* Inverted CTA band footnote */
+    .cta-band--invert .caption { color: color-mix(in srgb, var(--bg) 64%, transparent); }
+    .cta-band--invert .caption a { color: var(--bg); text-decoration-color: color-mix(in srgb, var(--bg) 40%, transparent); }
+    .cta-band--invert .caption a:hover { color: var(--bg); opacity: .8; }
+
+    /* Long two-word wordmark fits the footer watermark */
+    .site-footer .footer__wordmark { font-size: clamp(3.25rem, 12.5vw, 12rem); }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="scroll-progress" data-scroll-progress aria-hidden="true"></div>
+
+  <!-- Nav -->
+  <header class="site-nav" data-nav>
+    <div class="container">
+      <div class="nav">
+        <a class="nav__brand" href="#top" aria-label="Evil Twin Studio, top of page">
+          <svg class="nav__mark" viewBox="0 0 100 100" aria-hidden="true">
+            <path d="M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+            <circle cx="80" cy="18" r="8" fill="var(--accent-hi)"/>
+          </svg>
+          Evil Twin <span class="hide-sm">Studio</span>
+        </a>
+        <nav class="nav__links" aria-label="Primary">
+          <a class="nav__link" href="#how">How it works</a>
+          <a class="nav__link" href="#scoreboard">Scoreboard</a>
+          <a class="nav__link" href="#pricing">Pricing</a>
+          <a class="nav__link" href="#faq">FAQ</a>
+        </nav>
+        <div class="nav__actions">
+          <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle light and dark theme" aria-pressed="false">
+            <svg class="icon icon--sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+            <svg class="icon icon--moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>
+          </button>
+          <a class="btn btn--ghost btn--sm hide-sm" href="./index.html">Back to site</a>
+          <a class="btn btn--primary btn--sm" href="https://calendly.com/alex-midnightdev/30min">Book a call</a>
+          <button class="nav__toggle icon-btn" type="button" data-nav-toggle aria-controls="nav-panel" aria-expanded="false" aria-label="Open menu">
+            <span></span><span></span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="nav__panel" id="nav-panel" data-nav-panel>
+      <a class="nav__link" href="#how">How it works</a>
+      <a class="nav__link" href="#scoreboard">Scoreboard</a>
+      <a class="nav__link" href="#pricing">Pricing</a>
+      <a class="nav__link" href="#faq">FAQ</a>
+      <div class="btn-group" style="margin-top:var(--sp-4);">
+        <a class="btn btn--primary btn--block" href="https://calendly.com/alex-midnightdev/30min">Book a 15-minute call</a>
+        <a class="btn btn--secondary btn--block" href="https://buy.stripe.com/aFa6oH2wabxXcD4bYY08g0D">Start the $1,500 pilot</a>
+        <a class="btn btn--ghost btn--block" href="./index.html">Back to the main site</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <!-- Hero -->
+    <section class="hero" id="top">
+      <div class="bg-aurora" aria-hidden="true"></div>
+      <div class="bg-grid" aria-hidden="true"></div>
+      <div class="container">
+        <div class="hero__inner">
+          <div class="hero__copy">
+            <span class="badge badge--accent hero__badge"><span class="badge__dot badge__dot--pulse"></span>Studio · Dental insurance verification</span>
+            <h1 class="display hero__title" data-split>Dental benefits verified<br>before the patient <em>arrives</em>.</h1>
+            <p class="lead hero__lead">Evil Twin Studio puts an agent on a Mac at your front desk. It signs in to Delta Dental, MetLife, Cigna, Guardian, UHC, Aetna and Availity with your own logins, clears authenticator-app 2FA, and writes benefits, deductibles and maximums into your PMS or a sheet. A person still gets the exceptions — out-of-network, coordination of benefits, downgrades.</p>
+            <div class="hero__actions">
+              <a class="btn btn--primary btn--lg" href="https://calendly.com/alex-midnightdev/30min">Book a 15-minute call<svg class="icon icon--arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+              <a class="btn btn--secondary btn--lg" href="https://buy.stripe.com/aFa6oH2wabxXcD4bYY08g0D">Start the $1,500 pilot</a>
+            </div>
+            <p class="hero__meta"><span>30-day pilot · $1,500</span><span>Houston / remote install</span></p>
+          </div>
+
+          <div class="hero__visual">
+            <div class="window float">
+              <div class="window__bar">
+                <span class="window__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="window__url">studio.eviltwin.dev / today</span>
+              </div>
+              <div class="window__body" style="display:flex; flex-direction:column; gap:var(--sp-3); padding:var(--sp-4) var(--sp-4) var(--sp-5);">
+                <div class="cluster" style="justify-content:space-between; flex-wrap:nowrap; gap:var(--sp-2);">
+                  <span class="mono" style="font-size:11px; color:var(--ink-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Today · 26 checks</span>
+                  <span class="badge badge--accent" style="font-size:10px; padding:.3em .6em;"><span class="badge__dot badge__dot--pulse"></span>Running</span>
+                </div>
+                <ul class="queue" aria-label="Example queue">
+                  <li><span class="queue__who">Alvarez, M.</span><span class="queue__payer">Delta Dental PPO</span><span class="queue__state">Done</span></li>
+                  <li><span class="queue__who">Nguyen, T.</span><span class="queue__payer">MetLife PDP+</span><span class="queue__state">Done</span></li>
+                  <li><span class="queue__who">Brooks, D.</span><span class="queue__payer">Cigna DPPO</span><span class="queue__state">Done</span></li>
+                  <li><span class="queue__who">Hart, R.</span><span class="queue__payer">Guardian</span><span class="queue__state queue__state--hold">Needs you</span></li>
+                </ul>
+                <div class="meter">
+                  <div class="meter__head"><span class="meter__label">Today's queue</span><span class="meter__value">26 / 26</span></div>
+                  <div class="meter__track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Today's queue completed"><span class="meter__fill" style="--v:1"></span></div>
+                </div>
+                <p class="mock-note">26 rows written to benefits-nov.xlsx · 1 flagged for a person (COB)</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Stats -->
+    <section class="section section--tight" aria-label="What verification costs today">
+      <div class="container">
+        <div class="stats" data-reveal data-stagger>
+          <div class="stat">
+            <p class="stat__value">15–30 min</p>
+            <p class="stat__label">The front desk's time per verification, per patient. Some carriers hold for two hours.</p>
+          </div>
+          <div class="stat">
+            <p class="stat__value">$1,040–$2,427</p>
+            <p class="stat__label">A month to outsource ~500 checks for 3 dentists — $12–$14/hr, or $6.50–$9.95 a check.</p>
+          </div>
+          <div class="stat">
+            <p class="stat__value">$849</p>
+            <p class="stat__label">A month for AI verification software (Ardent, unlimited). Azops is $285 per dentist.</p>
+          </div>
+          <div class="stat">
+            <p class="stat__value">3</p>
+            <p class="stat__label">Pilot spots open this month. We install and run each one ourselves.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- How it works -->
+    <section class="section" id="how">
+      <div class="container">
+        <div class="section__head" data-reveal>
+          <p class="eyebrow">01 — How it works</p>
+          <h2 class="headline">Your portals. Your logins. Your <em>Mac</em>.</h2>
+          <p class="lead">Studio is not another dashboard. It is an agent installed on a Mac in your office, signing in to the same payer portals your staff use — and leaving a person to decide the hard cases.</p>
+        </div>
+        <div class="bento" data-stagger>
+          <article class="card card--spotlight bento__item bento__item--wide" data-spotlight data-reveal>
+            <span class="card__icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><path d="M12 15v2"/></svg></span>
+            <h3 class="card__title">Portal logins and 2FA, handled</h3>
+            <p class="card__text">The agent signs in to Delta Dental, MetLife, Cigna, Guardian, UHC, Aetna and Availity with each staff member's own login and the authenticator-app code for that account. Then it works through the portal the way a person would: eligibility, remaining maximum, deductible, coinsurance, waiting periods.</p>
+            <div class="cluster" style="gap:var(--sp-2); margin-top:auto; padding-top:var(--sp-5);">
+              <span class="badge">Delta Dental</span>
+              <span class="badge">MetLife</span>
+              <span class="badge">Cigna</span>
+              <span class="badge">Guardian</span>
+              <span class="badge">UHC</span>
+              <span class="badge">Aetna</span>
+              <span class="badge">Availity</span>
+            </div>
+          </article>
+
+          <article class="card card--spotlight bento__item bento__item--wide" data-spotlight data-reveal>
+            <span class="card__icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg></span>
+            <h3 class="card__title">Benefits written where you read them</h3>
+            <p class="card__text">One row per patient in the sheet the front desk already keeps, or straight into your PMS: annual maximum, remaining maximum, deductible and what's left of it, coinsurance by procedure, frequency limits. The portal page is noted, so anyone can check the source.</p>
+            <div style="margin-top:auto; padding-top:var(--sp-5); display:flex; flex-direction:column; gap:var(--sp-3);">
+              <div class="meter">
+                <div class="meter__head"><span class="meter__label">Annual maximum — used</span><span class="meter__value">$780 / $1,500</span></div>
+                <div class="meter__track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="52" aria-label="Example patient: annual maximum used"><span class="meter__fill" style="--v:.52"></span></div>
+              </div>
+              <p class="mock-note">Example row · $50 deductible met · 50% coinsurance · no waiting period</p>
+            </div>
+          </article>
+
+          <article class="card card--spotlight bento__item" data-spotlight data-reveal>
+            <span class="card__icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4"/><path d="M6 5h12l-2.5 4L18 13H6"/></svg></span>
+            <h3 class="card__title">Exceptions go to a person</h3>
+            <p class="card__text">Out-of-network, coordination of benefits, a downgrade, a plan the portal doesn't recognise: the agent stops, writes down what it found and puts the row in a queue. Nobody guesses a benefit.</p>
+          </article>
+
+          <article class="card card--spotlight bento__item" data-spotlight data-reveal>
+            <span class="card__icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v4"/></svg></span>
+            <h3 class="card__title">The mouse stays yours</h3>
+            <p class="card__text">It runs in a background browser on the Mac at the front desk. The real pointer, the real screen and the phone line stay free while checks run.</p>
+          </article>
+
+          <article class="card card--spotlight bento__item" data-spotlight data-reveal>
+            <span class="card__icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4v4h4"/><path d="M12 8v4l3 2"/></svg></span>
+            <h3 class="card__title">Every check leaves a trail</h3>
+            <p class="card__text">Each row records the time, the portal, the minutes it took and what came back. When a benefit looks wrong three months later, the working is still there.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- The 30-day pilot -->
+    <section class="section" id="pilot">
+      <div class="container">
+        <div class="split split--sticky">
+          <div class="split__content" data-reveal>
+            <p class="eyebrow">02 — The 30-day pilot</p>
+            <h2 class="headline">Thirty days, one workflow, up to <em>five</em> hundred checks.</h2>
+            <p class="lead">We install it, build one workflow end to end with your team and run it for a month. At day 30 you get a scoreboard and a straight answer about whether it beats what you do now.</p>
+            <ol class="pilot-steps">
+              <li>
+                <p class="wk">Days 1–3</p>
+                <h3>Install and access</h3>
+                <p>The agent goes on a Mac at the front desk. We sign it in to the portals with your logins, your office manager watching, and run the first ten checks in front of her.</p>
+              </li>
+              <li>
+                <p class="wk">Week 1</p>
+                <h3>One workflow, end to end</h3>
+                <p>Pick one payer and one job — Delta Dental PPO benefits, say. We build it until the output matches what your front desk would have written by hand.</p>
+              </li>
+              <li>
+                <p class="wk">Weeks 2–4</p>
+                <h3>Run it</h3>
+                <p>The agent works the queue in the background, up to ~500 verifications. Exceptions still land on a person, and the scoreboard updates every week.</p>
+              </li>
+              <li>
+                <p class="wk">Day 30</p>
+                <h3>Scoreboard and a decision</h3>
+                <p>Checks done, hours saved, error rate, 7-day trend — counted from the run log, not from a survey. If it doesn't beat your current process, you don't continue.</p>
+              </li>
+            </ol>
+            <p class="caption" style="margin:0">$1,500, paid once. No subscription until you say yes.</p>
+            <a class="btn btn--secondary" href="https://calendly.com/alex-midnightdev/30min">Book a 15-minute call</a>
+          </div>
+
+          <div class="split__media" data-reveal="scale">
+            <div class="window">
+              <div class="window__bar">
+                <span class="window__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="window__url">studio.eviltwin.dev / pilot</span>
+              </div>
+              <div class="window__body" style="display:flex; flex-direction:column; gap:var(--sp-4); padding:var(--sp-4) var(--sp-4) var(--sp-5);">
+                <div class="cluster" style="justify-content:space-between; flex-wrap:nowrap; gap:var(--sp-2);">
+                  <span class="mono" style="font-size:11px; color:var(--ink-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Your practice · pilot</span>
+                  <span class="badge">Day 18 of 30</span>
+                </div>
+                <div class="meter">
+                  <div class="meter__head"><span class="meter__label">Calendar</span><span class="meter__value">18 / 30 days</span></div>
+                  <div class="meter__track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="60" aria-label="Pilot calendar"><span class="meter__fill" style="--v:.6"></span></div>
+                </div>
+                <div class="meter">
+                  <div class="meter__head"><span class="meter__label">Checks run</span><span class="meter__value">310 / 500</span></div>
+                  <div class="meter__track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62" aria-label="Checks run in the pilot"><span class="meter__fill" style="--v:.62"></span></div>
+                </div>
+                <div class="meter">
+                  <div class="meter__head"><span class="meter__label">Workflow — Delta Dental PPO</span><span class="meter__value">Built</span></div>
+                  <div class="meter__track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Workflow built"><span class="meter__fill" style="--v:1"></span></div>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:var(--sp-2); padding-top:var(--sp-1);">
+                  <p class="mock-note">Portals live in this pilot</p>
+                  <div class="cluster" style="gap:var(--sp-2);">
+                    <span class="badge badge--accent">Delta Dental PPO</span>
+                    <span class="badge">MetLife PDP+</span>
+                  </div>
+                </div>
+                <p class="mock-note">Scoreboard updates Friday · handover on day 30</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Scoreboard -->
+    <section class="section" id="scoreboard">
+      <div class="container">
+        <div class="section__head" data-reveal>
+          <p class="eyebrow">03 — The scoreboard</p>
+          <h2 class="headline">Measured in hours and error rates, not <em>slides</em>.</h2>
+          <p class="lead">Every run is logged, so the weekly scoreboard is a count rather than a claim: checks done, hours saved, error rate and a seven-day trend — with the run behind each number.</p>
+        </div>
+
+        <div class="compare" data-reveal>
+          <div class="compare__side">
+            <p class="compare__label">Before — by hand</p>
+            <p class="compare__value">31 h</p>
+            <p class="compare__note">125 checks a week at 15 minutes each, before the holds that run to two hours.</p>
+          </div>
+          <div class="compare__side compare__side--after">
+            <p class="compare__label">After — the agent</p>
+            <p class="compare__value">6 h</p>
+            <p class="compare__note">The same 125 checks, run in the background at about 3 minutes each. Call it 25 hours back to the front desk.</p>
+            <span class="delta delta--up" style="align-self:flex-start;">25 h back per week</span>
+          </div>
+        </div>
+
+        <div class="score-grid">
+          <article class="card" data-reveal>
+            <p class="tile-kicker">Checks a day — example week</p>
+            <div class="chart" role="img" aria-label="Checks per day over one example week: Monday 24, Tuesday 25, Wednesday 26, Thursday 25, Friday 22, Saturday 3, Sunday 0.">
+              <div class="chart__plot">
+                <div class="bar" style="--v:.923" data-value="24"><span class="bar__fill"></span></div>
+                <div class="bar" style="--v:.962" data-value="25"><span class="bar__fill"></span></div>
+                <div class="bar" style="--v:1" data-value="26"><span class="bar__fill"></span></div>
+                <div class="bar" style="--v:.962" data-value="25"><span class="bar__fill"></span></div>
+                <div class="bar" style="--v:.846" data-value="22"><span class="bar__fill"></span></div>
+                <div class="bar" style="--v:.115" data-value="3"><span class="bar__fill"></span></div>
+                <div class="bar" style="--v:0" data-value="0"><span class="bar__fill"></span></div>
+              </div>
+              <div class="chart__axis" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+            </div>
+            <p class="card__text" style="margin-top:var(--sp-4)">125 checks in one week, Monday to Friday plus a short Saturday. This is example data for a 3-dentist practice, not a customer result.</p>
+          </article>
+
+          <article class="card" data-reveal>
+            <p class="tile-kicker">What the scoreboard counts</p>
+            <div class="tally">
+              <div class="tally__row">
+                <span class="tally__label">Checks done</span>
+                <span class="tally__out"><span class="tally__val tabular">125</span><span class="delta">one week</span></span>
+              </div>
+              <div class="tally__row">
+                <span class="tally__label">Hours saved</span>
+                <span class="tally__out"><span class="tally__val tabular">25 h</span><span class="delta delta--up">−80% desk time</span></span>
+              </div>
+              <div class="tally__row">
+                <span class="tally__label">Error rate</span>
+                <span class="tally__out"><span class="tally__val tabular">1.6%</span><span class="delta">2 of 125 corrected</span></span>
+              </div>
+              <div class="tally__row">
+                <span class="tally__label">Sent to a person</span>
+                <span class="tally__out"><span class="tally__val tabular">3</span><span class="delta">COB · downgrade</span></span>
+              </div>
+            </div>
+            <p class="card__text" style="margin-top:var(--sp-4)">Hours saved is the time a person would have spent, minus the agent's measured minutes.</p>
+          </article>
+        </div>
+
+        <div class="score-foot">
+          <p class="caption" style="margin:0; max-width:46ch">Example week for a 3-dentist practice at 15 minutes a check. The demo report is a smaller sample — 21 checks — so its numbers differ.</p>
+          <a class="btn btn--secondary" href="/report/demo.html">Open the demo scoreboard<svg class="icon icon--arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pricing -->
+    <section class="section" id="pricing">
+      <div class="container">
+        <div class="section__head section__head--center" data-reveal>
+          <p class="eyebrow">04 — Pricing</p>
+          <h2 class="headline">$1,500 to find out. $795 to <em>keep</em> it.</h2>
+          <p class="lead">A 3-dentist practice spends about $3,616 a month verifying benefits in-house (125 hours at $28.93 loaded), $1,040–$2,427 outsourcing it, or $849 on Ardent. Studio is $1,500 once, then $795 a month.</p>
+        </div>
+        <div class="pricing">
+          <div class="plans" data-reveal data-stagger>
+            <article class="price-card price-card--featured" data-reveal>
+              <span class="badge badge--accent price-card__badge">30 days</span>
+              <p class="price-card__name">The pilot</p>
+              <p class="price">
+                <span class="price__currency">$</span>
+                <span class="price__amount">1,500</span>
+                <span class="price__per">one time</span>
+              </p>
+              <p class="price-card__desc">Installed, built and run for a month. If it doesn't beat your process, you don't continue.</p>
+              <ul class="check-list price-card__list">
+                <li>Mac at the front desk: install, logins, 2FA</li>
+                <li>One workflow built end to end with your team</li>
+                <li>Up to ~500 verifications</li>
+                <li>Weekly scoreboard, handed over at day 30</li>
+              </ul>
+              <div class="price-card__cta">
+                <a class="btn btn--primary btn--block" href="https://buy.stripe.com/aFa6oH2wabxXcD4bYY08g0D">Start the $1,500 pilot</a>
+                <a class="btn btn--secondary btn--block" href="https://calendly.com/alex-midnightdev/30min">Book a 15-minute call</a>
+              </div>
+            </article>
+
+            <article class="price-card" data-reveal>
+              <p class="price-card__name">Studio — after the pilot</p>
+              <p class="price">
+                <span class="price__currency">$</span>
+                <span class="price__amount">795</span>
+                <span class="price__per">/ month</span>
+              </p>
+              <p class="price-card__desc">Per location, for the first three locations. $900 a month after that. Billed monthly.</p>
+              <ul class="check-list price-card__list">
+                <li>The workflow built in the pilot, run every week</li>
+                <li>Exceptions queued for a person, with notes</li>
+                <li>Weekly scoreboard, same as the pilot</li>
+                <li>Mac mini supplied if the office is Windows — +$600 one-time, or leased inside</li>
+              </ul>
+              <div class="price-card__cta">
+                <a class="btn btn--secondary btn--block" href="https://calendly.com/alex-midnightdev/30min">Book a 15-minute call</a>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section" id="faq">
+      <div class="container container--narrow">
+        <div class="section__head section__head--center" data-reveal>
+          <p class="eyebrow">05 — FAQ</p>
+          <h2 class="headline">Questions, answered <em>plainly</em>.</h2>
+          <p class="lead">The six things office managers ask before the install. If yours isn't here, email alex@midnightdev.dev.</p>
+        </div>
+        <div class="faq" data-accordion="single" data-reveal>
+          <details class="faq__item" open>
+            <summary class="faq__q">Do we need a Mac, or can it run on Windows?<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>The agent runs on macOS, because it drives a real browser session on that machine. If your front desk is on Windows, Studio supplies a Mac mini: +$600 one-time, or leased inside the monthly. It sits beside the PC and runs the checks; your staff keep doing everything else the way they do now.</p></div>
+          </details>
+          <details class="faq__item">
+            <summary class="faq__q">Where is patient information handled?<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>In your office, on that Mac. The agent reads the portal and writes the result into the sheet or PMS you already use, the same way a staff member would. We don't run a verification server that holds your patients. Budget for it like another front-desk workstation: same PMS rules, same backups.</p></div>
+          </details>
+          <details class="faq__item">
+            <summary class="faq__q">What about our payer logins and 2FA codes?<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>They stay on the Mac. The agent signs in with each staff member's own portal login and the authenticator-app code for that account — the same thing a person types. Sessions live in the browser on that Mac, so logging out there cuts the agent off from that portal. The logins and the session are not held in an Evil Twin account.</p></div>
+          </details>
+          <details class="faq__item">
+            <summary class="faq__q">Does someone still check the numbers?<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>Yes, and that's the point. The agent writes benefits, deductibles and maximums into the sheet or PMS with the source noted; a person signs off before an estimate goes out. Anything it can't settle — out-of-network, coordination of benefits, a downgrade — is flagged and left for the front desk, not guessed.</p></div>
+          </details>
+          <details class="faq__item">
+            <summary class="faq__q">How is this different from Azops, Ardent or an outsourced team?<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>Those are tools and services you still have to run. Azops is $285 per dentist a month (about $855–$975 for three), Ardent is $849 a month unlimited, and outsourced hourly help runs $1,040–$2,427 a month at $12–$14 an hour or $6.50–$9.95 a check. Studio is installed on your Mac, built around your portals and your PMS, and run for you. If one of them already beats your process, keep it — the pilot will tell you either way.</p></div>
+          </details>
+          <details class="faq__item">
+            <summary class="faq__q">What happens at the end of the 30 days?<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>You get the scoreboard: checks done, hours saved, error rate and the 7-day trend. If it beat your current process, Studio continues at $795 a month for the first three locations and $900 a month after that. If it didn't, you stop — the sheet, the workflow notes and the scoreboard are yours.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA band -->
+    <section class="section">
+      <div class="container">
+        <div class="cta-band cta-band--invert" data-reveal="scale">
+          <p class="eyebrow">Next step</p>
+          <h2 class="headline">Fifteen minutes, one payer, one <em>patient</em>.</h2>
+          <p class="lead cta-band__lead">A call with the person who installs it. Bring your main portal and a real verification from this week; you'll see where the time goes and whether the pilot is worth $1,500.</p>
+          <div class="hero__actions" style="justify-content:center;">
+            <a class="btn btn--primary btn--lg" href="https://calendly.com/alex-midnightdev/30min">Book a 15-minute call<svg class="icon icon--arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+            <a class="btn btn--secondary btn--lg" href="https://buy.stripe.com/aFa6oH2wabxXcD4bYY08g0D">Start the $1,500 pilot</a>
+          </div>
+          <p class="caption" style="margin:0">Or email <a href="mailto:alex@midnightdev.dev">alex@midnightdev.dev</a> · Houston / remote install</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer__grid">
+        <div class="footer__brand">
+          <a class="nav__brand" href="#top" aria-label="Evil Twin Studio, top of page">
+            <svg class="nav__mark" viewBox="0 0 100 100" aria-hidden="true">
+              <path d="M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+              <circle cx="80" cy="18" r="8" fill="var(--accent-hi)"/>
+            </svg>
+            Evil Twin
+          </a>
+          <p class="footer__about">Done-for-you macOS agent for dental insurance verification. Studio installs it, builds the workflow and hands you the scoreboard.</p>
+        </div>
+        <div class="footer__col">
+          <p class="footer__label">Studio</p>
+          <a href="#how">How it works</a>
+          <a href="#pilot">The 30-day pilot</a>
+          <a href="#scoreboard">Scoreboard</a>
+          <a href="#pricing">Pricing</a>
+          <a href="#faq">FAQ</a>
+        </div>
+        <div class="footer__col">
+          <p class="footer__label">Evil Twin</p>
+          <a href="./index.html">Home</a>
+          <a href="/report/demo.html">Demo scoreboard</a>
+          <a href="./account.html">Pro account</a>
+          <a href="./partners.html">Partner programme</a>
+        </div>
+        <div class="footer__col">
+          <p class="footer__label">Contact</p>
+          <a href="mailto:alex@midnightdev.dev">alex@midnightdev.dev</a>
+          <a href="https://calendly.com/alex-midnightdev/30min">Book 15 minutes</a>
+          <a href="https://buy.stripe.com/aFa6oH2wabxXcD4bYY08g0D">Start the pilot</a>
+        </div>
+      </div>
+      <div class="footer__bottom">
+        <span>© <span data-year>2026</span> Evil Twin · Houston / remote install</span>
+        <span class="mono">Built on <a href="https://armature.midnightdev.dev">Armature</a> · MIT</span>
+      </div>
+    </div>
+    <div class="footer__wordmark" aria-hidden="true">EVIL TWIN</div>
+  </footer>
+
+  <div class="grain" aria-hidden="true"></div>
+</body>
+</html>
