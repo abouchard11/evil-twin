@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "buildCommand": "node -e \"const fs=require('fs');if(fs.existsSync('../site/index.html')&&!fs.readFileSync('index.html').equals(fs.readFileSync('../site/index.html')))throw Error('Sync the landing pages')\" && test -s assets/share/phone-wide.mp4 && test -s assets/share/phone-portrait.mp4",
+  "buildCommand": "node -e \"let f=require('fs'),r=f.readFileSync,p='../site/index.html';if(f.existsSync(p)&&!r('index.html').equals(r(p)))throw Error('Sync pages')\" && test -s assets/share/phone-wide.mp4 && test -s assets/share/phone-portrait.mp4",
   "outputDirectory": ".",
   "rewrites": [
     {
