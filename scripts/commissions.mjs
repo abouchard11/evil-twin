@@ -53,6 +53,11 @@ const args = process.argv.slice(2);
 const cmd = args[0] || 'list';
 const dryRun = args.includes('--dry-run');
 const force = args.includes('--force');
+let sourceTransaction = '';
+{
+  const i = args.findIndex((a) => a === '--source-transaction' || a.startsWith('--source-transaction='));
+  if (i >= 0) sourceTransaction = args[i].includes('=') ? args[i].split('=')[1] : (args[i + 1] || '');
+}
 const codeArg = args[1] && !args[1].startsWith('--') ? args[1].trim().toLowerCase() : '';
 
 async function partnerRow(code) {
@@ -100,6 +105,7 @@ async function payoutPartner(p) {
       destination: p.stripe_account_id,
       description: `Evil Twin partner commissions — ${p.code}`,
       metadata: { partner_code: p.code },
+      ...(sourceTransaction ? { source_transaction: sourceTransaction } : {}),
     },
   });
   const updated = await sql`
