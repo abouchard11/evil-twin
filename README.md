@@ -152,13 +152,21 @@ The same recipe ships as the Hermes skill
 ---
 
 <a id="get-pro"></a>
+## Workflow marketplace
+
+Open [the marketplace](site/market.html) from a local checkout in a browser. Three free tools compare dates, statuses or counts locally. The 231 custom listings are project ideas. Each has a shareable fragment and a common listing ID for buyer requests and builder offers. Studio reviews proposals by email. Opening a draft sends nothing.
+
+Use anonymous references only. The tools compare the rows you supply. They do not retrieve portal data or confirm coverage. Each free tool includes six fictional tests under “Test a builder’s solution”. Download the JSON, run the inputs through a candidate solution and paste its decisions back in. Compare the results before agreeing on a pilot. A match establishes sample behavior only.
+
+Run `python3 tests/market_browser.py` with Python Playwright and Chrome installed. Keep the static files in `site/` and `deploy/` identical.
+
 ## Pro and Studio
 
 The core is free and MIT. Two paid pieces sit on top — the page is [site/index.html](site/index.html) (live at <https://eviltwin.midnightdev.dev>).
 
 | | What it is | Price |
 |---|---|---|
-| **Pro** | Per-Mac subscription: hosted **Evil Twin Vision** for image-grid captchas (500 solves/month, no API key; $10 per 1,000 over), recipe packs, Pro builds and priority fixes (the licence key gates Vision + the packs). Vision + keys are live — `eviltwin license activate <key>`. The console and schedules are free today. | **$19/mo** or **$190/yr** — [launch: **$99/yr** for the first 100](https://buy.stripe.com/dRmbJ14EieK97iK8MM08g0B) |
+| **Pro** | Per-Mac subscription: hosted **Evil Twin Vision** for image-grid captchas (500 solves/month, no API key; $10 per 1,000 over), Pro builds and priority fixes. Recipe packs are planned. Vision + keys are live — `eviltwin license activate <key>`. The console and schedules are free today. | **$19/mo** or **$190/yr** — [launch: **$99/yr** for the first 100](https://buy.stripe.com/dRmbJ14EieK97iK8MM08g0B) |
 | **Studio** | Done for you: we install **one workflow** on a Mac at your desk (dental insurance verification, freight carrier onboarding, county record pulls), run a 30-day pilot, then keep it working | **$1,500** pilot → **$795/mo** for the first three locations ($900/mo after) |
 
 Buy Pro: [$99/yr launch](https://buy.stripe.com/dRmbJ14EieK97iK8MM08g0B) · [$19/month](https://buy.stripe.com/eVq9ATfiW31reLc4ww08g0z) · [$190/year](https://buy.stripe.com/7sY5kD9YC8lLgTke7608g0A) · agencies [$39/seat/month](https://buy.stripe.com/bJe28rc6KatT1YqbYY08g0C). Already Pro? Your account page is at [eviltwin.midnightdev.dev/account.html](https://eviltwin.midnightdev.dev/account.html) (key, Vision solves usage, recipe downloads — [PRO-ACCOUNT.md](PRO-ACCOUNT.md)).

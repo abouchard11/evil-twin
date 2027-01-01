@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Workflow marketplace · Evil Twin</title>
+<meta name="description" content="Try free local tools for freight, dental scheduling and county records. Scope a custom Mac workflow or offer a build for review.">
+<link rel="stylesheet" href="market.css">
+<script defer src="workflows.js"></script>
+<script defer src="market.js"></script>
+</head>
+<body>
+<header><div class="wrap"><a href="index.html" class="brand">➤ Evil Twin</a><a href="partners.html">Partners ↗</a></div></header>
+<main class="wrap">
+<p class="tag">WORKFLOW MARKETPLACE / EARLY ACCESS</p>
+<h1>What’s on your desk?</h1>
+<p class="lead">Try a free tool in your browser, or scope a job for Evil Twin Studio to build on your Mac. Builders can propose a solution on any listing.</p>
+<div class="filters">
+<input type="search" id="search" aria-label="Search workflows" placeholder="Search jobs, industries or portals">
+<select id="industry" aria-label="Industry"><option value="">All industries</option></select>
+<select id="kind" aria-label="Availability"><option value="">All listings</option><option value="tool">Free tools</option><option value="idea">Custom builds</option></select>
+</div>
+<div class="line"><span id="status" role="status"></span><button id="reset">Clear filters</button></div>
+<section id="cards" aria-label="Workflows"></section>
+<button id="more">Show more</button>
+<footer>Custom listings describe possible projects. Availability depends on portal permissions and a feasibility review. Evil Twin reviews requests and builder offers by email. No automatic matching or payment.</footer>
+</main>
+<dialog aria-labelledby="title">
+<div class="line"><span class="tag" id="category"></span><button id="close">Close ×</button></div>
+<h2 id="title"></h2><p id="description"></p>
+<section id="local">
+<strong id="instructions"></strong>
+<p>Use anonymous references only. Leave out names, private records and credentials. This check runs in your browser and never opens a portal.</p>
+<textarea id="rows" rows="5" aria-label="Batch input" spellcheck="false" autocomplete="off"></textarea>
+<div class="actions"><button class="primary" id="run">Check batch</button><button id="sample">Load sample</button></div>
+<pre id="result" role="status"></pre>
+<a hidden id="save" download="review.txt">Download review ↓</a>
+<details id="challenge">
+<summary>Test a builder’s solution</summary>
+<p>Run the six fictional inputs through the proposed solution. Compare its decisions here. Use one line per reference, followed by a comma and either review or clear. Clear means the comparison raised no flag.</p>
+<a id="fixture" download>Download inputs and expected decisions (JSON) ↓</a>
+<textarea id="decisions" aria-label="Builder decisions" rows="4" spellcheck="false" autocomplete="off" placeholder="reference,review"></textarea>
+<button id="compare">Compare decisions</button>
+<pre id="score" role="status"></pre>
+</details>
+</section>
+<section id="custom">
+<p id="portals"></p>
+<p>Studio starts with a $1,500 pilot for one workflow over 30 days, subject to review. Agree on the output, human approvals and success criteria before work begins.</p>
+</section>
+<hr>
+<label for="role">Send a proposal to Evil Twin</label>
+<select id="role"><option value="request">I need this built for my Mac</option><option value="offer">I can build this</option></select>
+<div id="buyer">
+<div class="numbers">
+<label>Cases per week<input id="cases" type="number" min="1" max="100000" value="50"></label>
+<label>Minutes per case<input id="minutes" type="number" min="1" max="1440" value="10"></label>
+</div>
+<p id="load" role="status"></p>
+</div>
+<p id="guidance"></p>
+<textarea id="notes" rows="3" maxlength="600" aria-label="Proposal details" spellcheck="false" autocomplete="off"></textarea>
+<p>Use fictional examples only. Your batch stays out of the draft. Tool proposals include the original fictional test and expected results. Review and send in your email app.</p>
+<div class="actions"><a class="primary" id="email">Open email draft ↗</a><a id="brief" download="workflow-brief.txt">Download brief ↓</a></div>
+</dialog>
+</body>
+</html>
