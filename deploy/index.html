@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="canonical" href="https://eviltwin.midnightdev.dev/">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Evil Twin — your agent uses your Mac while you keep using it</title>
 <meta name="description" content="An open-source macOS agent that clicks, types and solves real reCAPTCHAs in the background — your pointer never moves. Free core, Pro license, done-for-you Studio.">
@@ -31,6 +32,7 @@
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
+[id]{scroll-margin-top:84px}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}
 a.link{color:var(--blue)}
@@ -71,7 +73,14 @@ h2{font-size:clamp(24px,3.4vw,34px);letter-spacing:-.025em;line-height:1.1;margi
 .card h3{margin:0 0 6px;font-size:15px;font-weight:600;letter-spacing:-.01em}
 .card p{margin:0;color:#a3a3a3;font-size:13.5px}
 .num{font:12px var(--mono);color:var(--blue);display:block;margin-bottom:12px}
-pre{margin:0;background:#090909;border:1px solid var(--line);border-radius:12px;padding:16px 18px;overflow-x:auto;font:12.5px/1.65 var(--mono);color:#cfcfcf}
+pre{margin:0;background:#090909;border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-x:auto;max-width:100%;font:12px/1.65 var(--mono);color:#cfcfcf}
+pre,.cmd,.picker__sel{scrollbar-width:thin;scrollbar-color:#2f2f2f #090909}
+pre::-webkit-scrollbar,.cmd::-webkit-scrollbar,.picker__sel::-webkit-scrollbar{width:6px;height:6px}
+pre::-webkit-scrollbar-track,.cmd::-webkit-scrollbar-track,.picker__sel::-webkit-scrollbar-track{background:#090909}
+pre::-webkit-scrollbar-thumb,.cmd::-webkit-scrollbar-thumb,.picker__sel::-webkit-scrollbar-thumb{background:#2f2f2f;border-radius:999px}
+.code-card{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#090909}
+.code-card__head{padding:8px 16px;border-bottom:1px solid var(--line);font:11.5px var(--mono);color:var(--mut)}
+.code-card pre{border:0;border-radius:0}
 pre .c{color:#6b6b6b}
 pre .g{color:var(--ok)}
 table{width:100%;border-collapse:collapse;font-size:13.5px}
@@ -90,7 +99,7 @@ td.mono{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
 .price .who{color:var(--mut);font-size:12.5px;margin:0 0 16px}
 .price ul{list-style:none;margin:0 0 20px;padding:0;display:grid;gap:9px;font-size:13.5px;color:#c4c4c4}
 .price li{position:relative;padding-left:23px}
-.price li::before{content:"";position:absolute;left:0;top:4px;width:14px;height:14px;border-radius:50%;background:rgba(79,140,255,.16);border:1px solid rgba(79,140,255,.5)}
+.price li::before{content:"✓";position:absolute;left:0;top:4px;width:14px;height:14px;border-radius:50%;background:rgba(79,140,255,.16);border:1px solid rgba(79,140,255,.5);color:var(--blue);font-size:9px;font-weight:700;display:grid;place-items:center;line-height:1}
 .price .foot{margin-top:auto}
 .price p.note{color:var(--mut);font-size:12px;margin:10px 0 0}
 details{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--card);margin-bottom:8px}
@@ -107,9 +116,8 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;
 .small{font-size:12px}
 hr.sep{border:0;border-top:1px solid var(--line);margin:22px 0}
 .twocol{display:grid;grid-template-columns:1.05fr .95fr;gap:22px;align-items:start}
-@media(max-width:860px){.twocol{grid-template-columns:1fr}}
+@media(max-width:1039px){.twocol{grid-template-columns:1fr}}
 .twocol>div{min-width:0}
-pre{max-width:100%}
 @media(max-width:640px){nav .wrap{gap:12px}nav a.n:not(.keep){display:none}header.hero{padding:44px 0 32px}}
 .tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .tblwrap table{min-width:560px}
@@ -126,7 +134,7 @@ pre{max-width:100%}
 .cap-row .rl{color:#d8d8d8}
 .cap-row .rc{margin-left:auto;text-align:right;font-size:9.5px;line-height:1.15;color:#9a9a9a}
 .cap-row .rc b{display:block;color:#c9c9c9;font-weight:600;letter-spacing:.03em}
-.cap-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:8px;opacity:0;transform:scale(.97);transition:opacity .35s,transform .35s}
+.cap-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:8px;opacity:.2;transform:scale(.98);transition:opacity .35s,transform .35s}
 .cap-grid.show{opacity:1;transform:none}
 .tile{position:relative;aspect-ratio:1/1;background:linear-gradient(135deg,#2b2f36,#181b20);border:1px solid #333;border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:22px;transition:transform .18s,border-color .2s}
 .tile.on{border-color:#fff;transform:scale(.9)}
@@ -141,9 +149,9 @@ pre{max-width:100%}
 @keyframes rip{0%{opacity:.9;transform:scale(.3)}100%{opacity:0;transform:scale(1.25)}}
 @media(prefers-reduced-motion:reduce){.cap-cursor{transition:none}}
 /* copyable command strip */
-.cmdwrap{display:flex;align-items:stretch;gap:8px;max-width:100%;margin-bottom:14px}
+.cmdwrap{display:flex;align-items:center;gap:8px;max-width:100%;margin-bottom:14px}
 .cmdwrap .cmd{flex:1;min-width:0;margin:0}
-.copy{border:1px solid var(--line);background:#111;color:var(--mut);border-radius:9px;padding:0 11px;font:11px var(--mono);cursor:pointer;white-space:nowrap;transition:color .15s,border-color .15s}
+.copy{align-self:center;border:1px solid var(--line);background:#111;color:var(--mut);border-radius:9px;padding:7px 11px;font:11px var(--mono);cursor:pointer;white-space:nowrap;transition:color .15s,border-color .15s}
 .copy:hover{color:var(--fg);border-color:#3f3f3f}
 /* workflow picker */
 details.picker{margin-top:24px;padding:0;overflow:hidden}
@@ -227,10 +235,9 @@ details.picker[open]>summary{border-bottom:1px solid var(--line)}
       <span class="badge">Hermes · Claude Code · Codex</span>
       <span class="badge">Freefall · cua-driver · MIT</span>
     </div>
-    <p class="small muted" style="margin-top:12px">Dental office? <a class="link" href="#studio">Studio sets it up at your front desk.</a></p>
     <figure class="hero-shot">
-      <video src="../assets/share/evil-twin-dns-demo-16x9.mp4" poster="../assets/share/thumbnail-1280x720.png" autoplay muted loop playsinline preload="metadata"></video>
-      <figcaption>The blue Evil Twin cursor adds a real DNS record in the browser you are already signed into — no API token, no password — while the owner keeps typing in another window. The pointer never moves. <a class="link" href="../assets/share/evil-twin-dns-demo-16x9.mp4">43 s MP4</a></figcaption>
+      <video src="/assets/share/evil-twin-dns-demo-16x9.mp4" poster="/assets/share/thumbnail-1280x720.png" autoplay muted loop playsinline preload="metadata"></video>
+      <figcaption>The blue Evil Twin cursor adds a real DNS record in the browser you are already signed into — no API token, no password — while the owner keeps typing in another window. The pointer never moves. <a class="link" href="/assets/share/evil-twin-dns-demo-16x9.mp4">43 s MP4</a></figcaption>
     </figure>
   </div>
 </header>
@@ -261,7 +268,7 @@ eviltwin doctor
 <span class="c"># read, click and type in a window (background)</span>
 eviltwin see   --app Terminal
 eviltwin click --app "Google Chrome" --text "Submit"
-eviltwin type  --app "Google Chrome" "hi@example.com" --into Email
+eviltwin type --app "Google Chrome" "hi@example.com" --into Email
 
 <span class="c"># run a recipe, with a transcript</span>
 eviltwin run recaptcha-demo
@@ -273,8 +280,9 @@ eviltwin serve --port 8787
 eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
     </div>
     <div>
-      <pre><span class="c">// recipes/daily-leads.json</span>
-{
+      <div class="code-card">
+        <div class="code-card__head">recipes/daily-leads.json</div>
+        <pre>{
   "name": "daily-leads",
   "target": { "app": "Google Chrome",
               "title_contains": "County" },
@@ -286,6 +294,7 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
     { "shell": { "run": "say pulled" } }
   ]
 }</pre>
+      </div>
       <p class="small muted" style="margin-top:12px">Driver steps go in batches, a failed <code>expect</code> stops the run, variables come from <code>--var</code> or <code>{{env:NAME}}</code>, and every run lands in <code>~/.local/state/eviltwin/runs/</code>.</p>
     </div>
   </div>
@@ -313,10 +322,10 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
 
       <div class="price hot">
         <h3>Pro <span class="tag">per Mac</span></h3>
-        <div class="amt">$19<small> /month</small></div>
-        <p class="who">or $190/year · launch: <strong>$99/year</strong> for the first 100</p>
+        <div class="amt">$99<small> /year at launch</small></div>
+        <p class="who">First 100 subscribers · 250 Vision solves/month</p>
         <ul>
-          <li><strong>Evil Twin Vision</strong> — hosted image-grid captcha classifier, no API key. 500 solves/month included, $10 per 1,000 over. (The $99/yr launch plan includes 250 solves/month.)</li>
+          <li><strong>Evil Twin Vision</strong> — hosted image-grid captcha classifier, no API key. Standard plans ($19/month or $190/year) include 500 solves/month. Extra solves cost $10 per 1,000.</li>
           <li><strong>Recipe packs</strong> — tested recipes by job (portal forms, document pulls, check-ins).</li>
           <li>Pro builds and priority fixes for your Freefall/cua-driver stack</li>
           <li>License key for Vision and the packs — <span class="mono">eviltwin license activate &lt;key&gt;</span>. The console and schedules are free today.</li>
@@ -332,12 +341,14 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
         <p class="who">then $795/month for the first three locations ($900 after)</p>
         <ul>
           <li>We put <strong>one workflow</strong> on a Mac mini at your front desk — pick from <a class="link" href="#workflows">231 portal jobs</a> (dental verification, freight onboarding, county pulls, or yours)</li>
-          <li>30-day pilot: 100 real checks and a scoreboard (checks a day, hours saved, error rate)</li>
+          <li>30-day pilot: up to 500 checks and a scoreboard (checks a day, hours saved, error rate)</li>
           <li>A person handles the exceptions; we maintain and fix the recipe</li>
           <li>It runs in your own logins, so no credentials leave your Mac</li>
           <li>Mac mini supplied if you have none (+$600)</li>
         </ul>
-        <div class="foot"><a class="btn" href="https://calendly.com/alex-midnightdev/30min" target="_blank" rel="noopener">Start a pilot</a><p class="note">or email alex@midnightdev.dev · Agencies: Pro seats at $39/seat/month · Creators: share Evil Twin and keep 50% for a year — <a class="link" href="./partners.html">Partner programme →</a></p></div>
+        <div class="foot"><a class="btn" href="https://calendly.com/alex-midnightdev/30min" target="_blank" rel="noopener">Start a pilot</a><p class="note">or email alex@midnightdev.dev</p>
+          <p class="note">Agencies: $39/seat/month includes Pro and Vision for commercial client work. Earn 20% on Studio referrals.</p>
+          <p class="note">Creators: share Evil Twin and keep 50% for a year — <a class="link" href="./partners.html">Partner program →</a></p></div>
       </div>
 
     </div>
@@ -348,6 +359,7 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
   <div class="wrap">
     <h2>Where it earns its keep</h2>
     <p class="sub">Work that already costs a person 15–30 minutes per case, lives behind a per-seat login on a portal with no usable API, and repeats daily or weekly.</p>
+    <p class="small muted">For clinics &amp; ops · <a class="link" href="./vertical-dental.html">Dental verification</a> · <a class="link" href="#studio">Studio setup and pricing</a></p>
     <div class="tblwrap">
     <table>
       <thead><tr><th>Workflow</th><th>Cost today</th><th>With Evil Twin Studio</th></tr></thead>
@@ -379,10 +391,10 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
     <details><summary>Does it really not move my mouse?</summary><p>Correct. Clicks are posted to the target process (Accessibility press or CGEvent to the pid). <code>demo/run_captcha.py</code> checks <code>NSEvent.mouseLocation</code> before and after a full checkbox → grid → VERIFY → Submit run and prints the delta: 0 px.</p></details>
     <details><summary>Which models does it need?</summary><p>The core is yours: no key at all to click and type. The planner is any OpenAI-compatible endpoint (Freefall), the safety decider is TypeSafe Jev, and image-grid captchas use a vision model via <code>EVIL_TWIN_VISION_*</code> — or Pro's hosted Evil Twin Vision, so you don't need a key.</p></details>
     <details><summary>Mac only?</summary><p>The app and the driver are sorted for macOS 14+ today. Freefall and cua-driver have Linux/Windows clients upstream; we have not tested that path. Studio supplies a Mac mini when the office is on Windows.</p></details>
-    <details><summary>I run a dental office. What do we get?</summary><p>Insurance verification on a Mac mini at your front desk. It works in the payer portals you already log in to and pulls benefits and deductibles, while the front desk keeps using the Mac. We install it, run 100 real checks over 30 days, and give you the scoreboard. If it doesn't beat your current process, you don't continue.</p></details>
+    <details><summary>I run a dental office. What do we get?</summary><p>Insurance verification on a Mac mini at your front desk. It works in the payer portals you already log in to and pulls benefits and deductibles, while the front desk keeps using the Mac. We install it, run up to 500 checks over 30 days, and give you the scoreboard. If it doesn't beat your current process, you don't continue.</p></details>
     <details><summary>What leaves my Mac?</summary><p>The brain and driver run locally (127.0.0.1). What leaves is what you configure: your planner model, the Jev decider, and the screenshot of an image grid sent to your vision model (or to Evil Twin Vision on Pro). Nothing else.</p></details>
     <details><summary>Is solving captchas allowed?</summary><p>It's a real reCAPTCHA v2 demo page and it runs in your own logged-in session. Check the terms of whatever you point it at; for Studio work we keep a human in the loop and only automate portals the client already uses.</p></details>
-    <details><summary>What is the Studio pilot, exactly?</summary><p>30 days, $1,500: we put Evil Twin on a Mac mini at your desk, build one workflow end to end, run it on up to 500 patients, and hand you a scoreboard. If it doesn't beat your current process, you don't continue. Then $795/month for the first three locations ($900/month after) with monitoring and fixes.</p></details>
+    <details><summary>What is the Studio pilot, exactly?</summary><p>30 days, $1,500: we put Evil Twin on a Mac mini at your desk, build one workflow end to end, run up to 500 checks, and hand you a scoreboard. If it doesn't beat your current process, you don't continue. Then $795/month for the first three locations ($900/month after) with monitoring and fixes.</p></details>
   </div>
 </section>
 
@@ -393,7 +405,7 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
         <svg viewBox="0 0 100 100" aria-hidden="true" style="width:18px;height:18px"><path d="M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z" fill="#4F8CFF" stroke="#EAF2FF" stroke-width="6" stroke-linejoin="round"/></svg>
         Evil Twin
       </a>
-      <div>Built by Alex Bouchard · <a class="link" href="https://midnightdev.dev">midnightdev.dev</a> · <a class="link" href="https://github.com/abouchard11/evil-twin">github.com/abouchard11/evil-twin</a> · <a class="link" href="./partners.html">Partner programme</a> · <a class="link" href="./vertical-dental.html">Dental</a> · <a class="link" href="./vertical-freight.html">Freight</a> · <a class="link" href="./vertical-county.html">County pulls</a></div>
+      <div>Built by Alex Bouchard · <a class="link" href="https://midnightdev.dev">midnightdev.dev</a> · <a class="link" href="https://github.com/abouchard11/evil-twin">github.com/abouchard11/evil-twin</a> · <a class="link" href="./partners.html">Partner program</a> · <a class="link" href="./vertical-dental.html">Dental</a> · <a class="link" href="./vertical-freight.html">Freight</a> · <a class="link" href="./vertical-county.html">County pulls</a></div>
       <div style="margin-top:6px">Hermes (Nous Research) · Freefall (Walid Boulanouar) · cua-driver (trycua) · MIT. We glued them together and wrote what was missing.</div>
     </div>
     <div class="badges" style="margin:0">
