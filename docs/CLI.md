@@ -139,9 +139,25 @@ the final line.
 
 ## Console
 
+### Pair an iPhone
+
+On trusted home Wi-Fi, run `eviltwin serve --qr` on the Mac. Scan the Mac's QR window with Camera and open the link in Safari. The default interface is en0. For a different interface or a private Tailscale connection, pass `--host` followed by that interface's IPv4 address. Requires macOS with Xcode Command Line Tools. Never forward this port to the public internet. HTTP on local Wi-Fi is unencrypted.
+
+Anyone who scans first gets full console control, including screenshots and running recipes. Keep the QR private. The invitation works once for two minutes from startup. The paired tab has access for up to eight hours. Control-C stops the console and revokes access immediately. Restart to pair again. Hiding the code only hides the window.
+
+### First workflow
+
+Run `eviltwin activation` for the local JSON status. The first successful saved run with at least one step creates `activation.json` beside the runs directory. It contains only the event, completion time, activation flag and source (phone, console or CLI). This measures the first qualifying run after upgrade per state directory. No historical backfill or external analytics. Failures, the website simulation and `--no-save` do not count.
+
+### Build the native installer
+
+On a Mac with developer tools, run `bash mac/build.sh` from a committed checkout. Unzip `dist/EvilTwin-Installer.zip` and launch **Install Evil Twin.app**. The app bundles the current revision and runs the existing user-level setup. It needs network access for dependencies. Review the install log under ~/Library/Logs, set your model keys, open Freefall and approve its permissions before trying a recipe. The optional Pair iPhone button opens Terminal to keep the console visible. This is an ad-hoc signed test build. Public distribution requires Developer ID signing and notarization.
+
+### Manual console
+
 ```bash
 eviltwin serve --port 8787            # http://127.0.0.1:8787/?token=<random>
-eviltwin serve --host 0.0.0.0 --token my-secret   # reachable on your LAN (phone)
+eviltwin serve --host 192.168.1.20   # reachable on your LAN (phone)
 ```
 
 A one-page dark console: the windows on this Mac, a **Look** button that shows
@@ -157,7 +173,7 @@ needs it (`?token=` or `X-EvilTwin-Token`), and anything wrong is a 401.
 | `POST /api/run` | `{"recipe": "name", "vars": {…}}` → starts a run, returns it |
 | `GET /api/run?id=` | that run's transcript (poll until `running` is false) |
 
-Put it on your phone by binding `0.0.0.0` on your home network or a Tailscale
+Put it on your phone by binding the Mac’s private IPv4 address on your home network or a Tailscale
 address — it is a plain HTTP server with a shared token, so do not expose it
 straight to the internet.
 
