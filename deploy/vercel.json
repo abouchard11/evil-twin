@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "rewrites": [
+    { "source": "/v1/(.*)", "destination": "/api/v1/$1" }
+  ],
+  "functions": {
+    "api/v1/chat/completions.js": { "maxDuration": 60 },
+    "api/v1/stripe/webhook.js": { "maxDuration": 30 }
+  }
+}

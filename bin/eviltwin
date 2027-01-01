@@ -19,6 +19,7 @@ happens.
   eviltwin schedule add morning --recipe recaptcha-demo --at 08:30
   eviltwin schedule list | remove NAME
   eviltwin report --client --out report.html    Studio scoreboard from the run transcripts
+  eviltwin license activate ET-PRO-XXXX-XXXX-XXXX   Pro key → hosted Vision + recipe packs
 
 Nothing here needs a pip install: it is stdlib Python 3.9+.
 Exit code 0 means it worked.
@@ -1711,6 +1712,121 @@ def cmd_report(args) -> int:
     return 0
 
 
+# --------------------------------------------------------------------------- license (Pro)
+LICENSE_FILE = Path(os.environ.get("EVILTWIN_LICENSE") or "~/.config/eviltwin/license.json").expanduser()
+LICENSE_API_DEFAULT = "https://eviltwin.midnightdev.dev"
+
+
+def _license_api_base() -> str:
+    return (os.environ.get("EVILTWIN_API_BASE") or LICENSE_API_DEFAULT).rstrip("/")
+
+
+def _device_id() -> str:
+    if os.environ.get("EVILTWIN_DEVICE_ID"):
+        return os.environ["EVILTWIN_DEVICE_ID"]
+    try:
+        out = subprocess.run(["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"],
+                             capture_output=True, text=True, timeout=5).stdout
+        m = re.search(r'"IOPlatformUUID"\s*=\s*"([^"]+)"', out)
+        if m:
+            return m.group(1)
+    except Exception:
+        pass
+    return socket.gethostname()
+
+
+def read_license() -> dict:
+    """The activated Pro licence record from ~/.config/eviltwin/license.json (or {})."""
+    try:
+        data = json.loads(LICENSE_FILE.read_text())
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _license_api(path: str, payload=None, key: str = "") -> dict:
+    url = f"{_license_api_base()}/v1{path}"
+    data = json.dumps(payload).encode() if payload is not None else None
+    headers = {"Accept": "application/json"}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST" if data is not None else "GET")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return json.loads(resp.read().decode())
+    except urllib.error.HTTPError as exc:
+        try:
+            detail = json.loads(exc.read().decode()).get("error") or str(exc)
+        except Exception:
+            detail = str(exc)
+        raise EviltwinError(str(detail))
+    except urllib.error.URLError as exc:
+        raise EviltwinError(f"could not reach {url} ({exc.reason})")
+
+
+def cmd_license(args) -> int:
+    action = getattr(args, "action", None)
+    if action == "activate":
+        key = args.key.strip().upper()
+        info = _license_api("/license/activate", {"key": key, "device_id": _device_id(),
+                                                  "device_name": socket.gethostname()})
+        LICENSE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        rec = {
+            "key": key,
+            "device_id": _device_id(),
+            "device_name": socket.gethostname(),
+            "email": info.get("email") or "",
+            "plan": info.get("plan") or "",
+            "status": info.get("status") or "active",
+            "activated_at": info.get("activated_at") or datetime.utcnow().isoformat() + "Z",
+            "api_base": _license_api_base(),
+        }
+        LICENSE_FILE.write_text(json.dumps(rec, indent=2) + "\n")
+        try:
+            os.chmod(LICENSE_FILE, 0o600)
+        except OSError:
+            pass
+        print(f"Activated {info.get('plan') or 'Evil Twin Pro'} — key {key[:11]}…{key[-4:]}")
+        if info.get("email"):
+            print(f"  receipt email: {info['email']}")
+        print(f"  saved to {LICENSE_FILE}")
+        print("  Hosted Evil Twin Vision and the Pro recipe packs now work from this Mac.")
+        return 0
+    if action == "deactivate":
+        rec = read_license()
+        key = (args.key or rec.get("key") or "").strip().upper()
+        if not key:
+            raise EviltwinError("no licence key found — pass KEY or run `eviltwin license activate` first")
+        _license_api("/license/deactivate", {"key": key, "device_id": _device_id()})
+        try:
+            LICENSE_FILE.unlink()
+        except FileNotFoundError:
+            pass
+        print(f"Deactivated {key}. You can activate it on another Mac.")
+        return 0
+    if action == "status":
+        rec = read_license()
+        if not rec.get("key"):
+            print("No licence activated on this Mac. Run: eviltwin license activate ET-PRO-XXXX-XXXX-XXXX")
+            return 1
+        try:
+            info = _license_api("/license/status", key=rec["key"])
+        except EviltwinError as exc:
+            print(f"Licence file: {LICENSE_FILE} (plan {rec.get('plan') or '?'})")
+            print(f"Could not reach the licence API: {exc}")
+            return 1
+        print(f"Key     {info.get('key')}")
+        print(f"Plan    {info.get('plan')} · {info.get('status')}")
+        if info.get("email"):
+            print(f"Email   {info.get('email')}")
+        print(f"Vision  {info.get('used', 0)} / {info.get('allowance', 0)} solves this month")
+        print(f"Device  {info.get('device_name') or info.get('device_id') or 'not bound'}")
+        return 0
+    raise EviltwinError("unknown license action")
+
+
 # --------------------------------------------------------------------------- argparse
 def add_target_args(p, windowed: bool = True):
     p.add_argument("--app", help="app name (e.g. \"Google Chrome\") — the window to work in")
@@ -1825,6 +1941,17 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument("--title", help="override the page title")
     rp.add_argument("--og-image", help="absolute URL for the social preview image (og:image / twitter:image)")
     rp.set_defaults(func=cmd_report)
+
+    lp = sub.add_parser("license", help="manage your Pro licence key (activate, deactivate, status)")
+    lps = lp.add_subparsers(dest="action", required=True)
+    lpa = lps.add_parser("activate", help="activate a Pro key on this Mac (hosted Vision + recipe packs)")
+    lpa.add_argument("key", help="ET-PRO-XXXX-XXXX-XXXX from your purchase email")
+    lpa.set_defaults(func=cmd_license)
+    lpd = lps.add_parser("deactivate", help="release this Mac so the key can be activated on another")
+    lpd.add_argument("key", nargs="?")
+    lpd.set_defaults(func=cmd_license)
+    lps_ = lps.add_parser("status", help="show your plan and this month's Vision solves")
+    lps_.set_defaults(func=cmd_license)
     return parser
 
 

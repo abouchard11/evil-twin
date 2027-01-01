@@ -156,10 +156,23 @@ The core is free and MIT. Two paid pieces sit on top — the page is [site/index
 
 | | What it is | Price |
 |---|---|---|
-| **Pro** | Per-Mac subscription: hosted **Evil Twin Vision** for image-grid captchas (500 solves/month, no API key; $10 per 1,000 over), recipe packs, Pro builds and priority fixes (the licence key gates Vision + the packs). Vision + key ship next — the console and schedules are free today. | **$19/mo** or **$190/yr** — [launch: **$99/yr** for the first 100](https://buy.stripe.com/dRmbJ14EieK97iK8MM08g0B) |
+| **Pro** | Per-Mac subscription: hosted **Evil Twin Vision** for image-grid captchas (500 solves/month, no API key; $10 per 1,000 over), recipe packs, Pro builds and priority fixes (the licence key gates Vision + the packs). Vision + keys are live — `eviltwin license activate <key>`. The console and schedules are free today. | **$19/mo** or **$190/yr** — [launch: **$99/yr** for the first 100](https://buy.stripe.com/dRmbJ14EieK97iK8MM08g0B) |
 | **Studio** | Done for you: we install **one workflow** on a Mac at your desk (dental insurance verification, freight carrier onboarding, county record pulls), run a 30-day pilot, then keep it working | **$1,500** pilot → **$795/mo** for the first three locations ($900/mo after) |
 
-Buy Pro: [$99/yr launch](https://buy.stripe.com/dRmbJ14EieK97iK8MM08g0B) · [$19/month](https://buy.stripe.com/eVq9ATfiW31reLc4ww08g0z) · [$190/year](https://buy.stripe.com/7sY5kD9YC8lLgTke7608g0A) · agencies [$39/seat/month](https://buy.stripe.com/bJe28rc6KatT1YqbYY08g0C). Already Pro? Your account page is at [eviltwin.midnightdev.dev/account.html](https://eviltwin.midnightdev.dev/account.html) (key, Vision solves usage, recipe downloads — [docs/PRO-ACCOUNT.md](PRO-ACCOUNT.md)).
+Buy Pro: [$99/yr launch](https://buy.stripe.com/dRmbJ14EieK97iK8MM08g0B) · [$19/month](https://buy.stripe.com/eVq9ATfiW31reLc4ww08g0z) · [$190/year](https://buy.stripe.com/7sY5kD9YC8lLgTke7608g0A) · agencies [$39/seat/month](https://buy.stripe.com/bJe28rc6KatT1YqbYY08g0C). Already Pro? Your account page is at [eviltwin.midnightdev.dev/account.html](https://eviltwin.midnightdev.dev/account.html) (key, Vision solves usage, recipe downloads — [PRO-ACCOUNT.md](PRO-ACCOUNT.md)).
+
+### Using your Pro key
+
+1. After checkout your key (starts with `ET-PRO-`) is emailed to your checkout address; the payment link also drops you on the [account page](https://eviltwin.midnightdev.dev/account.html?claim=1) to claim it by email.
+2. Activate it on the Mac (writes `~/.config/eviltwin/license.json`, mode 0600):
+
+   ```bash
+   eviltwin license activate ET-PRO-XXXX-XXXX-XXXX
+   eviltwin license status                      # plan + solves used this month
+   ```
+
+3. From then on, image-grid captcha runs use hosted **Evil Twin Vision** with no extra env — `demo/run_captcha.py` and recipes pick up the licence file automatically. You can still point at your own model with `EVIL_TWIN_VISION_BASE_URL` / `EVIL_TWIN_VISION_API_KEY` / `EVIL_TWIN_VISION_MODEL` (the hosted endpoint is OpenAI-compatible: `POST https://eviltwin.midnightdev.dev/v1/chat/completions`, `Authorization: Bearer ET-PRO-…`, `model: "evil-twin-vision"`).
+4. Move the licence to another Mac with `eviltwin license deactivate` (one Mac per key).
 
 Agencies: 20% on engagements you bring. Start a pilot: [alex@midnightdev.dev](mailto:alex@midnightdev.dev?subject=Evil%20Twin%20Studio%20pilot) or [book 15 minutes](https://calendly.com/alex-midnightdev/30min).
 

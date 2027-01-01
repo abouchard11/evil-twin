@@ -29,3 +29,7 @@ docs/research/
 docs/reviews/
 docs/LAUNCH.md
 docs/PLAN-2026-12-27.md
+
+# Deploy bundle (vercel) deps
+node_modules/
+deploy/.vercel/

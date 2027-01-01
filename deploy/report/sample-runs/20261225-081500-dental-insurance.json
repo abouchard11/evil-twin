@@ -1,0 +1,66 @@
+{
+  "id": "20261225-081500-dental-insurance",
+  "recipe": "dental-insurance",
+  "title": "Verify dental insurance eligibility",
+  "window": "Google Chrome \u2014 Payer portal (pid 0, window 0)",
+  "started": "2026-12-25T08:15:00-0600",
+  "finished": "2026-12-25T08:15:37-0600",
+  "ok": true,
+  "steps": [
+    {
+      "n": 1,
+      "step": "step 1",
+      "ok": true,
+      "message": ""
+    },
+    {
+      "n": 2,
+      "step": "step 2",
+      "ok": true,
+      "message": ""
+    },
+    {
+      "n": 3,
+      "step": "step 3",
+      "ok": true,
+      "message": ""
+    },
+    {
+      "n": 4,
+      "step": "step 4",
+      "ok": true,
+      "message": ""
+    },
+    {
+      "n": 5,
+      "step": "step 5",
+      "ok": true,
+      "message": ""
+    },
+    {
+      "n": 6,
+      "step": "step 6",
+      "ok": true,
+      "message": ""
+    },
+    {
+      "n": 7,
+      "step": "step 7",
+      "ok": true,
+      "message": ""
+    },
+    {
+      "n": 8,
+      "step": "step 8",
+      "ok": true,
+      "message": ""
+    },
+    {
+      "n": 9,
+      "step": "step 9",
+      "ok": true,
+      "message": ""
+    }
+  ],
+  "notes": []
+}

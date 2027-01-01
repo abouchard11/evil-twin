@@ -137,7 +137,7 @@
         <div class="faq" data-accordion="single">
           <details class="faq__item" open>
             <summary class="faq__q">Where is my licence key?<span class="faq__icon" aria-hidden="true"></span></summary>
-            <div class="faq__a"><p>It ships in your Stripe receipt email after checkout (it starts with <span class="mono">ET-PRO-</span>). Paste it above; this page keeps it only in this browser. Lost it? Email <a href="mailto:alex@midnightdev.dev?subject=Evil%20Twin%20Pro%20key">alex@midnightdev.dev</a>.</p></div>
+            <div class="faq__a"><p>It is emailed to your checkout address right after payment (it starts with <span class="mono">ET-PRO-</span>). Paste it above, or <a href="?claim=1">claim it by checkout email</a>. This page keeps it only in this browser. Lost it? Email <a href="mailto:alex@midnightdev.dev?subject=Evil%20Twin%20Pro%20key">alex@midnightdev.dev</a>.</p></div>
           </details>
           <details class="faq__item">
             <summary class="faq__q">How does the key activate?<span class="faq__icon" aria-hidden="true"></span></summary>
@@ -148,8 +148,8 @@
             <div class="faq__a"><p>Pro includes <strong>500 Vision solves a month</strong> on $19/mo or $190/yr, and <strong>250 a month</strong> on the $99/yr launch plan. Extra solves are $10 per 1,000 once the allowance is passed — billed through your Stripe subscription.</p></div>
           </details>
           <details class="faq__item">
-            <summary class="faq__q">Is hosted Evil Twin Vision live yet?<span class="faq__icon" aria-hidden="true"></span></summary>
-            <div class="faq__a"><p>It is rolling out with the licence keys. Until it answers, your Pro recipes still run with your own <span class="mono">EVIL_TWIN_VISION_*</span> key, and the recipe packs download from this page.</p></div>
+            <summary class="faq__q">Is hosted Evil Twin Vision live?<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>Yes. Once a key is activated, any run that hits an image-grid captcha calls Evil Twin Vision automatically — no API key or <span class="mono">EVIL_TWIN_VISION_*</span> variables to set. It includes 250 solves a month on the $99/yr launch plan and 500 on $19/mo or $190/yr; extra solves are $10 per 1,000.</p></div>
           </details>
         </div>
       </div>
@@ -195,11 +195,11 @@
 (function () {
   'use strict';
 
-  // Where the Pro account API lives once hosted Vision + licence keys ship.
-  // Contract: GET {API_BASE}/v1/account with "Authorization: Bearer <licence key>"
-  // -> see docs/PRO-ACCOUNT.md for the JSON shape.
+  // Where the Pro account API lives (same origin: https://eviltwin.midnightdev.dev/v1/...).
+  // Contract: GET {API_BASE}/v1/account with "Authorization: Bearer <key>"
+  // -> see PRO-ACCOUNT.md for the JSON shape.
   var params = new URLSearchParams(location.search);
-  var API_BASE = (params.get('api') || 'https://api.eviltwin.midnightdev.dev').replace(/\/+$/, '');
+  var API_BASE = (params.get('api') || (location.protocol.indexOf('http') === 0 ? location.origin : 'https://eviltwin.midnightdev.dev')).replace(/\/+$/, '');
   var STORE_KEY = 'eviltwin.pro.key';
   var app = document.getElementById('app');
   var badge = document.getElementById('state-badge');
@@ -271,10 +271,62 @@
   }
 
   function render() {
+    if (state.view === 'claim') return renderClaimForm();
     if (state.view === 'key') return renderKeyForm();
     if (state.view === 'loading') return renderLoading();
     if (state.view === 'error') return renderError();
     if (state.view === 'account') return renderAccount();
+  }
+
+  function renderClaimForm(message) {
+    setBadge('');
+    app.innerHTML =
+      '<div class="card card--pad-lg state-card">' +
+        '<p class="card__meta">Pro purchase</p>' +
+        '<h2 class="card__title" style="font-size:var(--text-2xl);margin-top:var(--sp-2)">Find your licence key</h2>' +
+        '<p class="card__text" style="margin-top:var(--sp-2)">Enter the email you used at checkout. If a Pro subscription is active, your <span class="mono nowrap">ET-PRO-</span> key opens here — and it was emailed to you too.</p>' +
+        (message ? '<p class="hint" style="color:var(--accent-text);margin-top:var(--sp-3)">' + esc(message) + '</p>' : '') +
+        '<form class="form" id="claim-form" style="margin-top:var(--sp-5);gap:var(--sp-4)">' +
+          '<div class="field">' +
+            '<label class="label" for="claim-email">Checkout email</label>' +
+            '<input class="input" id="claim-email" name="email" type="email" placeholder="you@example.com" autocomplete="email" required>' +
+            '<p class="hint">One Mac per key. Nothing found? Email <a href="mailto:alex@midnightdev.dev?subject=Evil%20Twin%20Pro%20key">alex@midnightdev.dev</a>.</p>' +
+          '</div>' +
+          '<div class="hero__actions" style="justify-content:flex-start">' +
+            '<button class="btn btn--primary" type="submit">Find my key</button>' +
+            '<a class="btn btn--ghost" href="./account.html">I have my key</a>' +
+          '</div>' +
+        '</form>' +
+      '</div>';
+    var form = document.getElementById('claim-form');
+    var input = document.getElementById('claim-email');
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var email = input.value.trim().toLowerCase();
+      if (!email) return;
+      var btn = form.querySelector('button[type=submit]');
+      btn.disabled = true; btn.textContent = 'Looking up…';
+      fetch(API_BASE + '/v1/license/claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ email: email })
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+          return data;
+        });
+      }).then(function (data) {
+        if (!data || !data.key) throw new Error('No key returned');
+        store(data.key);
+        history.replaceState(null, '', location.pathname);
+        loadAccount(data.key);
+      }).catch(function (err) {
+        renderClaimForm(String(err && err.message || err));
+        var again = document.getElementById('claim-email');
+        if (again) { again.value = email; again.focus(); }
+      });
+    });
+    input.focus();
   }
 
   function renderKeyForm(message) {
@@ -293,6 +345,7 @@
           '</div>' +
           '<div class="hero__actions" style="justify-content:flex-start">' +
             '<button class="btn btn--primary" type="submit">Open account</button>' +
+            '<a class="btn btn--ghost" href="?claim=1">Find my key by email</a>' +
             '<a class="btn btn--ghost" href="?demo=1">Preview with demo data</a>' +
           '</div>' +
         '</form>' +
@@ -517,6 +570,7 @@
     }
     var saved = recall();
     if (saved) return loadAccount(saved);
+    if (params.get('claim') === '1') { state.view = 'claim'; return render(); }
     state.view = 'key';
     renderKeyForm();
   }

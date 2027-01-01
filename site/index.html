@@ -6,6 +6,9 @@
 <title>Evil Twin — your agent uses your Mac while you keep using it</title>
 <meta name="description" content="An open-source macOS agent that clicks, types and solves real reCAPTCHAs in the background — your pointer never moves. Free core, Pro license, done-for-you Studio.">
 <meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" sizes="180x180" href="./assets/brand/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="EvilTwin">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z' fill='%234F8CFF' stroke='%23EAF2FF' stroke-width='6' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Evil Twin">
@@ -295,11 +298,11 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
           <li><strong>Evil Twin Vision</strong> — hosted image-grid captcha classifier, no API key. 500 solves/month included, $10 per 1,000 over. (The $99/yr launch plan includes 250 solves/month.)</li>
           <li><strong>Recipe packs</strong> — tested recipes by job (portal forms, document pulls, check-ins).</li>
           <li>Pro builds and priority fixes for your Freefall/cua-driver stack</li>
-          <li>License key for Vision and the packs (coming). The console and schedules are free today.</li>
+          <li>License key for Vision and the packs — <span class="mono">eviltwin license activate &lt;key&gt;</span>. The console and schedules are free today.</li>
           <li>Email support from the people who built it</li>
         </ul>
         <div class="foot"><a class="btn pri" href="https://buy.stripe.com/dRmbJ14EieK97iK8MM08g0B" target="_blank" rel="noopener">Get Pro — $99/yr launch</a>
-          <p class="note">or <a class="link" href="https://buy.stripe.com/eVq9ATfiW31reLc4ww08g0z" target="_blank" rel="noopener">$19/month</a> · <a class="link" href="https://buy.stripe.com/7sY5kD9YC8lLgTke7608g0A" target="_blank" rel="noopener">$190/year</a> · 14-day refund, cancel any time. One Mac per subscription; the first 100 keep $99/yr. Hosted Vision is rolling out — <a class="link" href="./account.html">Already Pro? Open your account →</a></p></div>
+          <p class="note">or <a class="link" href="https://buy.stripe.com/eVq9ATfiW31reLc4ww08g0z" target="_blank" rel="noopener">$19/month</a> · <a class="link" href="https://buy.stripe.com/7sY5kD9YC8lLgTke7608g0A" target="_blank" rel="noopener">$190/year</a> · 14-day refund, cancel any time. One Mac per subscription; the first 100 keep $99/yr. Hosted Vision is live — <a class="link" href="./account.html">Already Pro? Open your account →</a></p></div>
       </div>
 
       <div class="price" id="studio">
@@ -343,7 +346,7 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
     <h2>Questions</h2>
     <details><summary>Is this just Freefall / cua-driver / Hermes?</summary><p>Those are the engines, and the README credits them at the top. Evil Twin is the working shared-use recipe: background clicks, the cursor theme, three Freefall patches, the Hermes MCP wiring, the Chrome bridge, the demo, and the <code>eviltwin</code> CLI, recipes, console and scheduler. All MIT.</p></details>
     <details><summary>Does it really not move my mouse?</summary><p>Correct. Clicks are posted to the target process (Accessibility press or CGEvent to the pid). <code>demo/run_captcha.py</code> checks <code>NSEvent.mouseLocation</code> before and after a full checkbox → grid → VERIFY → Submit run and prints the delta: 0 px.</p></details>
-    <details><summary>Which models does it need?</summary><p>The core is yours: no key at all to click and type. The planner is any OpenAI-compatible endpoint (Freefall), the safety decider is TypeSafe Jev, and image-grid captchas use a vision model via <code>EVIL_TWIN_VISION_*</code> — or Pro's hosted Evil Twin Vision (coming), so you don't need a key.</p></details>
+    <details><summary>Which models does it need?</summary><p>The core is yours: no key at all to click and type. The planner is any OpenAI-compatible endpoint (Freefall), the safety decider is TypeSafe Jev, and image-grid captchas use a vision model via <code>EVIL_TWIN_VISION_*</code> — or Pro's hosted Evil Twin Vision, so you don't need a key.</p></details>
     <details><summary>Mac only?</summary><p>The app and the driver are sorted for macOS 14+ today. Freefall and cua-driver have Linux/Windows clients upstream; we have not tested that path. Studio supplies a Mac mini when the office is on Windows.</p></details>
     <details><summary>I run a dental office. What do we get?</summary><p>Insurance verification on a Mac mini at your front desk. It works in the payer portals you already log in to and pulls benefits and deductibles, while the front desk keeps using the Mac. We install it, run 100 real checks over 30 days, and give you the scoreboard. If it doesn't beat your current process, you don't continue.</p></details>
     <details><summary>What leaves my Mac?</summary><p>The brain and driver run locally (127.0.0.1). What leaves is what you configure: your planner model, the Jev decider, and the screenshot of an image grid sent to your vision model (or to Evil Twin Vision on Pro). Nothing else.</p></details>

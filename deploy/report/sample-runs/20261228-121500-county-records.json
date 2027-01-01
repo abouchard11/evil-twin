@@ -1,0 +1,66 @@
+{
+  "id": "20261228-121500-county-records",
+  "recipe": "county-records",
+  "title": "Pull county deed records",
+  "window": "Google Chrome \u2014 Payer portal (pid 0, window 0)",
+  "started": "2026-12-28T12:15:00-0600",
+  "finished": "2026-12-28T12:15:24-0600",
+  "ok": true,
+  "steps": [
+    {
+      "n": 1,
+      "step": "step 1",
+      "ok": true,
+      "message": ""
+    },
+    {
+      "n": 2,
+      "step": "step 2",
+      "ok": true,
+      "message": ""
+    },
+    {
+      "n": 3,
+      "step": "step 3",
+      "ok": true,
+      "message": ""
+    },
+    {
+      "n": 4,
+      "step": "step 4",
+      "ok": true,
+      "message": ""
+    },
+    {
+      "n": 5,
+      "step": "step 5",
+      "ok": true,
+      "message": ""
+    },
+    {
+      "n": 6,
+      "step": "step 6",
+      "ok": true,
+      "message": ""
+    },
+    {
+      "n": 7,
+      "step": "step 7",
+      "ok": true,
+      "message": ""
+    },
+    {
+      "n": 8,
+      "step": "step 8",
+      "ok": true,
+      "message": ""
+    },
+    {
+      "n": 9,
+      "step": "step 9",
+      "ok": true,
+      "message": ""
+    }
+  ],
+  "notes": []
+}

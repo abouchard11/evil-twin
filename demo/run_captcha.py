@@ -570,12 +570,38 @@ def calibrate_map(win: Window, snap: dict, dom: dict, zero_pad: bool = False) ->
 
 
 # --------------------------------------------------------------------------- tile classifier
+def _pro_license() -> dict:
+    """The activated Evil Twin Pro record from ~/.config/eviltwin/license.json (or {})."""
+    import json as _json
+    path = os.path.expanduser(os.environ.get("EVILTWIN_LICENSE") or "~/.config/eviltwin/license.json")
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            data = _json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
 def classify_tiles_openai(png: str, instruction: str, n: int) -> list[int]:
-    api_key = os.environ.get("EVIL_TWIN_VISION_API_KEY") or os.environ.get("OPENAI_API_KEY")
-    if not api_key:
-        raise SystemExit("grid challenge needs EVIL_TWIN_VISION_API_KEY (or pass --cells 1,2,3 --classifier manual)")
-    base = (os.environ.get("EVIL_TWIN_VISION_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
-    model = os.environ.get("EVIL_TWIN_VISION_MODEL") or "gpt-4.1-mini"
+    api_key = os.environ.get("EVIL_TWIN_VISION_API_KEY") or ""
+    base_env = (os.environ.get("EVIL_TWIN_VISION_BASE_URL") or "").rstrip("/")
+    model_env = os.environ.get("EVIL_TWIN_VISION_MODEL") or ""
+    if api_key:
+        base = base_env or "https://api.openai.com/v1"
+        model = model_env or "gpt-4.1-mini"
+    else:
+        lic = _pro_license()
+        if lic.get("key"):
+            # Pro: hosted Evil Twin Vision, no API key needed once `eviltwin license activate` ran.
+            api_key = lic["key"]
+            base = base_env or (str(lic.get("api_base") or "https://eviltwin.midnightdev.dev").rstrip("/") + "/v1")
+            model = model_env or "evil-twin-vision"
+        else:
+            api_key = os.environ.get("OPENAI_API_KEY")
+            if not api_key:
+                raise SystemExit("grid challenge needs a Pro licence (`eviltwin license activate KEY`), EVIL_TWIN_VISION_API_KEY, or OPENAI_API_KEY (or pass --cells 1,2,3 --classifier manual)")
+            base = base_env or "https://api.openai.com/v1"
+            model = model_env or "gpt-4.1-mini"
     try:
         max_tokens = int(os.environ.get("EVIL_TWIN_VISION_MAX_TOKENS") or "1200")
     except ValueError:
