@@ -246,5 +246,147 @@ class ContinueOnErrorTest(unittest.TestCase):
         self.assertEqual(calls, ["shell", "log"])
 
 
+class ReportTest(unittest.TestCase):
+    """`eviltwin report` builds the Studio scoreboard from run transcripts, on Armature."""
+
+    NOW = eviltwin.datetime(2026, 12, 31, 18, 0, tzinfo=eviltwin.datetime.now().astimezone().tzinfo)
+
+    def make_run(self, day_offset, ok=True, duration=30, recipe="dental-insurance", title="Verify dental insurance"):
+        started = self.NOW - eviltwin.timedelta(days=day_offset)
+        finished = started + eviltwin.timedelta(seconds=duration)
+        return {"id": f"r-{day_offset}-{ok}-{duration}", "recipe": recipe, "title": title,
+                "started": started.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                "finished": finished.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                "ok": ok, "steps": [{"n": 1, "step": "click", "ok": ok, "message": ""}], "notes": []}
+
+    def test_metrics_checks_per_day_hours_saved_error_rate(self):
+        runs = [self.make_run(0, True, 60), self.make_run(1, True, 60), self.make_run(2, False, 60),
+                self.make_run(3, True, 120, "county-records", "Pull county deed records")]
+        m = eviltwin.report_metrics(runs, days=7, manual_minutes=6.0, now=self.NOW)
+        self.assertEqual(m["total"], 4)
+        self.assertEqual(m["ok"], 3)
+        self.assertEqual(m["failed"], 1)
+        self.assertAlmostEqual(m["error_rate"], 25.0)
+        self.assertAlmostEqual(m["checks_per_day"], 4 / 7)
+        # manual baseline 3 × 360 s = 1080 s; machine time = 300 s
+        self.assertAlmostEqual(m["manual_seconds"], 1080.0)
+        self.assertAlmostEqual(m["auto_seconds"], 300.0)
+        self.assertAlmostEqual(m["saved_seconds"], 780.0)
+        self.assertEqual(m["daily_max"], 1)
+        self.assertEqual(len(m["daily"]), 7)
+        self.assertEqual(sum(b["checks"] for b in m["daily"]), 4)
+        self.assertEqual(m["daily"][-1]["checks"], 1)  # today is the last bar
+        self.assertEqual(m["recipes"][0]["recipe"], "dental-insurance")  # most runs first
+        self.assertEqual(m["recipes"][0]["runs"], 3)
+        self.assertAlmostEqual(m["recipes"][0]["error_rate"], 100 / 3)
+
+    def test_runs_outside_the_window_count_in_totals_not_checks_per_day(self):
+        runs = [self.make_run(0, True, 30), self.make_run(20, True, 30)]
+        m = eviltwin.report_metrics(runs, days=7, now=self.NOW)
+        self.assertEqual(m["total"], 2)
+        self.assertAlmostEqual(m["checks_per_day"], 1 / 7)
+        self.assertEqual(sum(b["checks"] for b in m["daily"]), 1)
+
+    def test_empty_transcripts_produce_zeros(self):
+        m = eviltwin.report_metrics([], now=self.NOW)
+        self.assertEqual((m["total"], m["ok"], m["failed"], m["checks_per_day"]), (0, 0, 0, 0.0))
+        self.assertEqual(m["saved_seconds"], 0.0)
+
+    def test_load_runs_skips_broken_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = pathlib.Path(tmp)
+            (folder / "good.json").write_text(json.dumps(self.make_run(0)))
+            (folder / "bad.json").write_text("{not json")
+            rows = eviltwin.load_runs(folder)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["recipe"], "dental-insurance")
+
+    def test_command_writes_an_armature_page_for_a_client(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = pathlib.Path(tmp)
+            runs = folder / "runs"
+            runs.mkdir()
+            for i, ok in enumerate([True, True, False]):
+                (runs / f"r{i}.json").write_text(json.dumps(self.make_run(i, ok)))
+            out = folder / "nested" / "report.html"
+            ns = argparse.Namespace(client="Smile Dental Studio", out=str(out), runs=str(runs), days=7,
+                                    manual_minutes=6.0, title=None)
+            self.assertEqual(eviltwin.cmd_report(ns), 0)
+            page = out.read_text()
+            self.assertIn("Prepared for <em>Smile Dental Studio</em>", page)
+            self.assertIn("Armature v1.0 — MIT", page)          # kit credit kept
+            self.assertIn("Styled with", page)
+            self.assertIn('data-accent="tide"', page)
+            self.assertIn('class="stats"', page)
+            self.assertIn('class="weekchart"', page)
+            self.assertEqual(page.count('class="day"'), 7)       # seven bars
+            self.assertIn("day__bar--failed", page)
+            self.assertIn("error rate", page.lower())
+            # favicon + OG/Twitter cards
+            self.assertIn('<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,', page)
+            self.assertIn('<link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,', page)
+            self.assertIn('property="og:image" content="https://eviltwin.midnightdev.dev/report/og.png"', page)
+            self.assertIn('property="og:image:width" content="1200"', page)
+            self.assertIn('property="og:image:height" content="630"', page)
+            self.assertIn('name="twitter:card" content="summary_large_image"', page)
+            self.assertIn('Scoreboard for Smile Dental Studio', page)
+            self.assertNotIn("{", page.split("<title>")[1].split("</title>")[0])
+
+    def test_client_flag_without_a_name_uses_client_and_internal_hides_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = pathlib.Path(tmp)
+            runs = folder / "runs"
+            runs.mkdir()
+            (runs / "one.json").write_text(json.dumps(self.make_run(0, True)))
+            out = folder / "c.html"
+            eviltwin.cmd_report(argparse.Namespace(client="", out=str(out), runs=str(runs), days=7,
+                                                   manual_minutes=6.0, title=None))
+            self.assertIn("Prepared for <em>Client</em>", out.read_text())
+            eviltwin.cmd_report(argparse.Namespace(client=None, out=str(out), runs=str(runs), days=7,
+                                                   manual_minutes=6.0, title=None))
+            internal = out.read_text()
+            self.assertIn("Studio <em>scoreboard</em>", internal)
+            self.assertNotIn("Prepared for", internal)
+
+    def test_empty_folder_renders_an_empty_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "report.html"
+            eviltwin.cmd_report(argparse.Namespace(client=None, out=str(out), runs=tmp, days=7,
+                                                   manual_minutes=6.0, title=None))
+            page = out.read_text()
+            self.assertIn("No runs recorded yet", page)
+            self.assertIn("No workflows have run yet", page)
+
+    def test_bad_flags_are_rejected(self):
+        base = {"client": None, "out": "x.html", "runs": "/tmp", "title": None}
+        with self.assertRaises(eviltwin.EviltwinError):
+            eviltwin.cmd_report(argparse.Namespace(**{**base, "days": 0, "manual_minutes": 6.0}))
+        with self.assertRaises(eviltwin.EviltwinError):
+            eviltwin.cmd_report(argparse.Namespace(**{**base, "days": 7, "manual_minutes": -1}))
+
+    def test_og_image_override(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            runs = pathlib.Path(tmp) / "runs"
+            runs.mkdir()
+            (runs / "one.json").write_text(json.dumps(self.make_run(0, True)))
+            out = pathlib.Path(tmp) / "c.html"
+            ns = argparse.Namespace(client="Acme", out=str(out), runs=str(runs), days=7,
+                                    manual_minutes=6.0, title=None, og_image="https://cdn.example/og.png")
+            self.assertEqual(eviltwin.cmd_report(ns), 0)
+            page = out.read_text()
+            self.assertIn('property="og:image" content="https://cdn.example/og.png"', page)
+            self.assertIn('name="twitter:image" content="https://cdn.example/og.png"', page)
+
+    def test_report_subcommand_is_wired(self):
+        args = eviltwin.build_parser().parse_args(["report", "--client", "--out", "r.html"])
+        self.assertIs(args.func, eviltwin.cmd_report)
+        self.assertEqual((args.client, args.out), ("", "r.html"))
+        named = eviltwin.build_parser().parse_args(["report", "--client", "Acme Dental", "--runs", "/x"])
+        self.assertEqual((named.client, named.runs), ("Acme Dental", "/x"))
+        self.assertIsNone(args.og_image)
+        custom = eviltwin.build_parser().parse_args(["report", "--og-image", "https://x/og.png"])
+        self.assertEqual(custom.og_image, "https://x/og.png")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

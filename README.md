@@ -114,11 +114,13 @@ eviltwin click --app "Google Chrome" --text "Submit"
 eviltwin type  --app "Google Chrome" "hi@example.com" --into Email
 eviltwin run recaptcha-demo                  # a JSON recipe, with a transcript
 eviltwin serve --port 8787                   # a console for your browser or phone (add --host 0.0.0.0 for the phone)
+eviltwin report --client --out report.html   # Studio scoreboard from the run transcripts, styled with Armature
 ```
 
 - **Recipes** are JSON: a target window, vars, and steps (`click`, `type_text`, `press_key`, `expect`, `wait`, `captcha`, `shell`, …). The bundled `recipes/recaptcha-demo.json` and `recipes/evil-twin-form.json` solve the real reCAPTCHA end to end; `recipes/` is yours to fill. Steps go through the driver in batches, a failed `expect` stops the run, and every run is written to `~/.local/state/eviltwin/runs/`.
 - **The console** (`eviltwin serve`) lists the Mac's windows, shows a screenshot on demand, runs any recipe with one button, and streams the transcript — from a browser or a phone on your network.
 - **Schedules** (`eviltwin schedule add … --at 08:30`) put a recipe on a launchd timetable: daily, on chosen weekdays, or every N minutes. It runs while you're away; the Mac stays yours.
+- **The Studio scoreboard** (`eviltwin report --client --out report.html`) turns the transcripts in `~/.local/state/eviltwin/runs/` into one self-contained page: checks per day, hours saved against a manual baseline, error rate, a 7-day chart, before/after and the per-recipe and per-run receipts. It carries a vendored copy of the [Armature](https://armature.midnightdev.dev) design system (`report/armature/`, MIT) inlined, so the HTML works offline, plus the Evil Twin favicon (inline) and OG/Twitter cards (1200×630 card at `report/og.png`).
 - Full reference: [docs/CLI.md](docs/CLI.md).
 
 ---

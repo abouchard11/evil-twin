@@ -4,6 +4,12 @@ Evil Twin is a recipe and a small set of patches that glue three MIT-licensed
 projects together. The engines are theirs; the integration, the patches and the
 demo are ours.
 
+## Bundled design system
+
+| Project | Author | License | Link |
+|---|---|---|---|
+| **Armature** (tokens, base, components, effects, `armature.js` — vendored in `report/armature/` for `eviltwin report`) | Alex Bouchard | MIT, Copyright (c) 2026 Alex Bouchard | <https://armature.midnightdev.dev> |
+
 ## Upstream projects
 
 | Project | Author | License | Link |
@@ -39,7 +45,7 @@ above alongside the Evil Twin `LICENSE`.
 - `stack/chrome/` the JXA Chrome bridge (simplified from our internal
   social-kit).
 - `bin/eviltwin` the CLI (doctor, windows, see, click, type, press, recipes,
-  console, schedules) and `recipes/`, `tests/`, `site/`.
+  console, schedules, report) and `recipes/`, `report/`, `tests/`, `site/`.
 - `demo/` the demo page, `run_captcha.py`, recorder and editor scripts.
 - Everything under `docs/` and `assets/`.
 

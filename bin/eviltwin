@@ -18,6 +18,7 @@ happens.
   eviltwin serve --port 8787            a small console for a browser or phone
   eviltwin schedule add morning --recipe recaptcha-demo --at 08:30
   eviltwin schedule list | remove NAME
+  eviltwin report --client --out report.html    Studio scoreboard from the run transcripts
 
 Nothing here needs a pip install: it is stdlib Python 3.9+.
 Exit code 0 means it worked.
@@ -26,6 +27,8 @@ Exit code 0 means it worked.
 from __future__ import annotations
 
 import argparse
+import base64
+import html
 import json
 import os
 import plistlib
@@ -37,6 +40,7 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import datetime, timedelta
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -1185,6 +1189,528 @@ def cmd_schedule(args) -> int:
     return 0
 
 
+# --------------------------------------------------------------------------- report
+REPORT_DIR = ROOT / "report" / "armature"
+REPORT_CSS = ("tokens.css", "base.css", "components.css", "effects.css")
+REPORT_JS = "armature.js"
+REPORT_ASSETS = ROOT / "report"
+REPORT_FAVICON = "favicon.svg"
+REPORT_TOUCH_ICON = "apple-touch-icon.png"
+REPORT_OG_URL = "https://eviltwin.midnightdev.dev/report/og.png"
+REPORT_OG_SIZE = (1200, 630)
+REPORT_PAGE_CSS = """
+/* Page-level only — the 7-day bar chart, built from Armature tokens. */
+.weekchart{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--sp-3);align-items:end;margin-top:var(--sp-2)}
+.day{display:flex;flex-direction:column;align-items:center;gap:var(--sp-2);min-width:0}
+.day__count{font-family:var(--font-mono);font-size:11.5px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.day__track{width:100%;max-width:2.75rem;height:150px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;border-bottom:1px solid var(--line-2);padding-bottom:2px}
+.day__bar{width:100%;border-radius:var(--radius-xs) var(--radius-xs) 0 0;background:var(--accent-hi);min-height:0}
+.day__bar--failed{background:var(--ink-3)}
+.day__bar--empty{height:2px !important;background:var(--line);border-radius:var(--radius-xs)}
+.day__label{font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.day__date{font-family:var(--font-mono);font-size:10.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.legend{display:flex;gap:var(--sp-5);flex-wrap:wrap;font-size:var(--text-sm);color:var(--ink-3);margin-top:var(--sp-4)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--accent-hi);margin-right:.45em;vertical-align:baseline}
+.legend i.bad{background:var(--ink-3)}
+.report-actions{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;margin-top:var(--sp-5)}
+.table th.num,.table td.num{text-align:right;padding-right:0;padding-left:.75em}
+@media (max-width:720px){.day__date{display:none}.day__track{height:120px}.weekchart{gap:var(--sp-2)}}
+"""
+
+
+def _when(text) -> datetime | None:
+    """Parse a transcript timestamp (Runner writes %Y-%m-%dT%H:%M:%S%z)."""
+    if not text:
+        return None
+    try:
+        return datetime.strptime(str(text), "%Y-%m-%dT%H:%M:%S%z")
+    except ValueError:
+        try:
+            return datetime.fromisoformat(str(text))
+        except ValueError:
+            return None
+
+
+def load_runs(runs_dir) -> list[dict]:
+    """Every readable transcript in a runs folder, oldest path first."""
+    folder = Path(runs_dir).expanduser()
+    rows: list[dict] = []
+    if not folder.is_dir():
+        return rows
+    for path in sorted(folder.glob("*.json")):
+        try:
+            record = json.loads(path.read_text())
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(record, dict):
+            record.setdefault("id", path.stem)
+            rows.append(record)
+    return rows
+
+
+def report_metrics(runs: list[dict], days: int = 7, manual_minutes: float = 6.0,
+                   now: datetime | None = None) -> dict:
+    """The scoreboard numbers, computed from run transcripts alone.
+
+    hours saved = (successful checks × manual minutes per check) − measured machine time.
+    error rate  = failed runs ÷ all runs.  checks/day = average over the last `days` days.
+    """
+    now = now or datetime.now().astimezone()
+    today = now.date()
+    window = [today - timedelta(days=days - 1 - i) for i in range(days)]
+    daily = {d: {"day": d, "checks": 0, "ok": 0, "failed": 0} for d in window}
+    parsed: list[dict] = []
+    for rec in runs:
+        started = _when(rec.get("started"))
+        finished = _when(rec.get("finished"))
+        duration = max(0.0, (finished - started).total_seconds()) if started and finished else 0.0
+        steps = rec.get("steps") if isinstance(rec.get("steps"), list) else []
+        ok_steps = sum(1 for s in steps if isinstance(s, dict) and s.get("ok"))
+        ok = bool(rec.get("ok"))
+        day = started.date() if started else None
+        parsed.append({
+            "id": str(rec.get("id") or ""), "recipe": str(rec.get("recipe") or "recipe"),
+            "title": str(rec.get("title") or rec.get("recipe") or "run"),
+            "ok": ok, "started": started, "finished": finished, "duration": duration, "day": day,
+            "steps": len(steps), "ok_steps": ok_steps, "window": rec.get("window"),
+        })
+    for r in parsed:
+        bucket = daily.get(r["day"]) if r["day"] else None
+        if bucket is not None:
+            bucket["checks"] += 1
+            bucket["ok" if r["ok"] else "failed"] += 1
+
+    total = len(parsed)
+    ok_count = sum(1 for r in parsed if r["ok"])
+    failed = total - ok_count
+    error_rate = (failed / total * 100.0) if total else 0.0
+    auto_seconds = sum(r["duration"] for r in parsed)
+    manual_seconds = ok_count * manual_minutes * 60.0
+    saved_seconds = max(0.0, manual_seconds - auto_seconds)
+
+    week = [r for r in parsed if r["day"] in daily]
+    week_ok = sum(1 for r in week if r["ok"])
+    week_auto = sum(r["duration"] for r in week)
+    week_manual = week_ok * manual_minutes * 60.0
+    week_saved = max(0.0, week_manual - week_auto)
+    checks_per_day = len(week) / float(days) if days else 0.0
+
+    recipes: dict[str, dict] = {}
+    for r in parsed:
+        row = recipes.setdefault(r["recipe"], {"recipe": r["recipe"], "title": r["title"], "runs": 0, "ok": 0,
+                                               "failed": 0, "seconds": 0.0})
+        row["runs"] += 1
+        row["ok" if r["ok"] else "failed"] += 1
+        row["seconds"] += r["duration"]
+    recipe_rows = []
+    for row in recipes.values():
+        row["error_rate"] = (row["failed"] / row["runs"] * 100.0) if row["runs"] else 0.0
+        row["avg_seconds"] = row["seconds"] / row["runs"] if row["runs"] else 0.0
+        row["saved_seconds"] = max(0.0, row["ok"] * manual_minutes * 60.0 - row["seconds"])
+        recipe_rows.append(row)
+    recipe_rows.sort(key=lambda r: (-r["runs"], r["recipe"]))
+
+    dated = [r["day"] for r in parsed if r["day"]]
+    return {
+        "days": days, "manual_minutes": manual_minutes,
+        "total": total, "ok": ok_count, "failed": failed, "error_rate": error_rate,
+        "auto_seconds": auto_seconds, "manual_seconds": manual_seconds, "saved_seconds": saved_seconds,
+        "avg_seconds": (auto_seconds / total) if total else 0.0,
+        "checks_per_day": checks_per_day, "week_total": len(week), "week_ok": week_ok,
+        "week_failed": len(week) - week_ok, "week_saved_seconds": week_saved,
+        "daily": [daily[d] for d in window], "daily_max": max([b["checks"] for b in daily.values()] + [0]),
+        "recipes": recipe_rows,
+        "recent": sorted(parsed, key=lambda r: (r["started"] or datetime.min.replace(tzinfo=now.tzinfo)),
+                         reverse=True)[:25],
+        "first_day": min(dated) if dated else None, "last_day": max(dated) if dated else None,
+        "generated": now,
+    }
+
+
+def _fmt_hours(seconds: float) -> str:
+    return f"{seconds / 3600.0:.1f}"
+
+
+def _fmt_duration(seconds: float) -> str:
+    if seconds < 60:
+        return f"{seconds:.0f}s"
+    if seconds < 3600:
+        return f"{seconds / 60.0:.1f} min"
+    return f"{seconds / 3600.0:.1f} h"
+
+
+def _day_label(day) -> tuple[str, str]:
+    return day.strftime("%a"), f"{day.day} {day.strftime('%b')}"
+
+
+def _period_label(m: dict) -> str:
+    if not m["first_day"]:
+        return "No runs yet"
+    first, last = m["first_day"], m["last_day"]
+    if first == last:
+        return f"{first.strftime('%b')} {first.day}, {first.year}"
+    if first.year == last.year:
+        return f"{first.strftime('%b')} {first.day} – {last.strftime('%b')} {last.day}, {last.year}"
+    return f"{first.strftime('%b')} {first.day}, {first.year} – {last.strftime('%b')} {last.day}, {last.year}"
+
+
+def _armature_asset(name: str) -> str:
+    path = REPORT_DIR / name
+    if not path.is_file():
+        raise EviltwinError(f"Armature asset missing: {path} (keep report/armature/ next to bin/eviltwin)")
+    return path.read_text()
+
+
+def _report_asset(name: str) -> Path:
+    path = REPORT_ASSETS / name
+    if not path.is_file():
+        raise EviltwinError(f"report asset missing: {path} (keep report/ next to bin/eviltwin)")
+    return path
+
+
+def render_report(metrics: dict, client: str | None = None, title: str | None = None,
+                  generated: datetime | None = None, og_image: str | None = None) -> str:
+    """One self-contained Armature page: CSS, JS, favicon inlined; fonts + OG image by URL."""
+    esc = lambda value: html.escape(str(value), quote=True)
+    m = metrics
+    when = generated or m.get("generated") or datetime.now().astimezone()
+    stamp = when.strftime("%b %-d, %Y · %H:%M") if sys.platform != "win32" else when.strftime("%b %d, %Y · %H:%M")
+
+    if client:
+        doc_title = title or f"Evil Twin Studio — Scoreboard for {client}"
+        headline = f"Prepared for <em>{esc(client)}</em>."
+        lead = ("Every check Evil Twin ran for you, counted straight from its run transcripts: "
+                "how much it did, how much time it gave back, and where it slipped.")
+        badge = f"Studio pilot · {_period_label(m)}"
+        description = (f"Evil Twin Studio scoreboard for {client} — checks per day, hours saved, "
+                       "error rate and a seven-day trend, from the run transcripts.")
+        og_title = f"Evil Twin Studio — Scoreboard for {client}"
+    else:
+        doc_title = title or "Evil Twin Studio — Scoreboard"
+        headline = "Studio <em>scoreboard</em>."
+        lead = ("Checks per day, hours saved, error rate and the last seven days — computed from the "
+                "run transcripts in $EVILTWIN_STATE/runs. Pass --client to brand it for a customer.")
+        badge = f"Internal · {_period_label(m)}"
+        description = ("Evil Twin Studio scoreboard — checks per day, hours saved, error rate and a "
+                       "seven-day trend, from the run transcripts.")
+        og_title = doc_title
+
+    manual = m["manual_minutes"]
+    checks_per_day = f"{m['checks_per_day']:.1f}"
+    saved_hours = _fmt_hours(m["saved_seconds"])
+    after_hours = _fmt_hours(m["auto_seconds"])
+    before_hours = _fmt_hours(m["manual_seconds"])
+    error_rate = f"{m['error_rate']:.1f}"
+    week_saved = _fmt_hours(m["week_saved_seconds"])
+
+    # 7-day bars
+    bars = []
+    peak = max(m["daily_max"], 1)
+    for bucket in m["daily"]:
+        weekday, date_label = _day_label(bucket["day"])
+        ok_pct = bucket["ok"] / peak * 100.0
+        bad_pct = bucket["failed"] / peak * 100.0
+        segments = []
+        if bucket["checks"] == 0:
+            segments.append('<span class="day__bar day__bar--empty" style="height:2px"></span>')
+        else:
+            if bucket["ok"]:
+                segments.append(f'<span class="day__bar" style="height:{ok_pct:.1f}%"></span>')
+            if bucket["failed"]:
+                segments.append(f'<span class="day__bar day__bar--failed" style="height:{bad_pct:.1f}%"></span>')
+        bars.append(
+            '<div class="day">'
+            f'<span class="day__count">{bucket["checks"]}</span>'
+            f'<div class="day__track" title="{bucket["checks"]} checks · {bucket["ok"]} ok · {bucket["failed"]} failed">'
+            + "".join(segments) + "</div>"
+            f'<span class="day__label">{weekday}</span><span class="day__date">{date_label}</span>'
+            "</div>"
+        )
+
+    if m["recipes"]:
+        recipe_rows = "".join(
+            "<tr>"
+            f'<td>{esc(row["title"])}<br><span class="mono muted">{esc(row["recipe"])}</span></td>'
+            f'<td class="tabular num">{row["runs"]}</td>'
+            f'<td class="tabular num">{row["ok"]} / {row["runs"]}</td>'
+            f'<td class="tabular num">{row["error_rate"]:.1f}%</td>'
+            f'<td class="tabular num">{_fmt_duration(row["avg_seconds"])}</td>'
+            f'<td class="tabular num">{_fmt_hours(row["saved_seconds"])} h</td>'
+            "</tr>"
+            for row in m["recipes"]
+        )
+        recipes_block = (
+            '<div class="table-wrap"><table class="table"><thead><tr>'
+            "<th>Workflow</th><th class=\"num\">Runs</th><th class=\"num\">Passed</th><th class=\"num\">Error rate</th><th class=\"num\">Avg run</th><th class=\"num\">Hours saved</th>"
+            f"</tr></thead><tbody>{recipe_rows}</tbody></table></div>"
+        )
+    else:
+        recipes_block = ('<div class="card card--flat"><p class="card__text">No workflows have run yet. '
+                         'Run a recipe with <span class="mono">eviltwin run &lt;recipe&gt;</span> and the '
+                         "table fills in.</p></div>")
+
+    if m["recent"]:
+        recent_rows = []
+        for r in m["recent"]:
+            started = r["started"]
+            when_text = started.strftime("%b %d · %H:%M") if started else "—"
+            status = ('<span class="badge badge--accent"><span class="badge__dot"></span>passed</span>' if r["ok"]
+                      else '<span class="badge">failed</span>')
+            recent_rows.append(
+                "<tr>"
+                f'<td class="mono tabular">{esc(when_text)}</td>'
+                f'<td>{esc(r["title"])}</td>'
+                f"<td>{status}</td>"
+                f'<td class="tabular num">{r["ok_steps"]} / {r["steps"]}</td>'
+                f'<td class="tabular num">{_fmt_duration(r["duration"])}</td>'
+                "</tr>"
+            )
+        recent_block = (
+            '<div class="table-wrap"><table class="table"><thead><tr>'
+            "<th>Started</th><th>Workflow</th><th>Result</th><th class=\"num\">Steps</th><th class=\"num\">Duration</th>"
+            f"</tr></thead><tbody>{''.join(recent_rows)}</tbody></table></div>"
+        )
+    else:
+        recent_block = ('<div class="card card--flat"><p class="card__text">No runs recorded yet. '
+                        'Evil Twin saves a transcript for every run, and this page is rebuilt from them.</p></div>')
+
+    if m["total"]:
+        week_note = (f"{m['week_total']} checks in the last {m['days']} days "
+                     f"({m['week_ok']} passed, {m['week_failed']} failed) — {week_saved} h saved this week.")
+        close_lead = ("Keep this page with the pilot review. Every number above comes from a transcript, "
+                      "so it can be re-run at any time.")
+    else:
+        week_note = f"No checks in the last {m['days']} days yet."
+        close_lead = "The scoreboard starts counting the first time a scheduled recipe runs."
+
+    og_url = og_image or REPORT_OG_URL
+    favicon = urllib.parse.quote(_report_asset(REPORT_FAVICON).read_text().strip(), safe="")
+    favicon_png = base64.b64encode(_report_asset("favicon-32.png").read_bytes()).decode("ascii")
+    touch_icon = base64.b64encode(_report_asset(REPORT_TOUCH_ICON).read_bytes()).decode("ascii")
+
+    css = "\n".join([
+        "/*! Armature v1.0 — MIT — https://armature.midnightdev.dev (credit kept, per Armature's licence) */",
+        _armature_asset("tokens.css"), _armature_asset("base.css"),
+        _armature_asset("components.css"), _armature_asset("effects.css"), REPORT_PAGE_CSS,
+    ])
+    js = _armature_asset(REPORT_JS).replace("</script", "<\\/script")
+
+    return f"""<!doctype html>
+<html lang="en" data-theme="dark" data-accent="tide">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{esc(doc_title)}</title>
+  <meta name="generator" content="eviltwin report">
+  <meta name="description" content="{esc(description)}">
+  <meta name="theme-color" content="#0A0A0B">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,{favicon}">
+  <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,{favicon_png}">
+  <link rel="apple-touch-icon" sizes="180x180" href="data:image/png;base64,{touch_icon}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Evil Twin Studio">
+  <meta property="og:title" content="{esc(og_title)}">
+  <meta property="og:description" content="{esc(description)}">
+  <meta property="og:image" content="{esc(og_url)}">
+  <meta property="og:image:width" content="{REPORT_OG_SIZE[0]}">
+  <meta property="og:image:height" content="{REPORT_OG_SIZE[1]}">
+  <meta property="og:image:alt" content="Evil Twin Studio scoreboard — checks per day, hours saved, error rate">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{esc(og_title)}">
+  <meta name="twitter:description" content="{esc(description)}">
+  <meta name="twitter:image" content="{esc(og_url)}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,400..700;1,400..700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>(function(){{try{{var d=document.documentElement,t=localStorage.getItem('armature-theme');if(t)d.setAttribute('data-theme',t);var a=localStorage.getItem('armature-accent');if(a)d.setAttribute('data-accent',a);d.classList.add('js')}}catch(e){{document.documentElement.classList.add('js')}}}})();</script>
+  <style>
+{css}
+  </style>
+</head>
+<body>
+  <div class="scroll-progress" data-scroll-progress aria-hidden="true"></div>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-nav" data-nav>
+    <div class="container">
+      <div class="nav">
+        <a class="nav__brand" href="#main" aria-label="Evil Twin Studio scoreboard">
+          <svg class="nav__mark" viewBox="0 0 100 100" aria-hidden="true">
+            <path d="M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+            <circle cx="80" cy="18" r="8" fill="var(--accent-hi)"/>
+          </svg>
+          Evil Twin <span>Studio</span>
+        </a>
+        <nav class="nav__links" aria-label="Sections">
+          <a class="nav__link" href="#week">7-day</a>
+          <a class="nav__link" href="#before-after">Before / after</a>
+          <a class="nav__link" href="#recipes">Workflows</a>
+          <a class="nav__link" href="#runs">Runs</a>
+        </nav>
+        <div class="nav__actions">
+          <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle light and dark theme" aria-pressed="false">
+            <svg class="icon icon--sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41 1.41"/></svg>
+            <svg class="icon icon--moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="section section--top" id="overview">
+      <div class="container">
+        <div class="section__head">
+          <p class="eyebrow">Evil Twin Studio · Client scoreboard</p>
+          <h1 class="headline">{headline}</h1>
+          <p class="lead">{lead}</p>
+          <span class="badge badge--accent" style="align-self:flex-start"><span class="badge__dot badge__dot--pulse"></span>{esc(badge)}</span>
+        </div>
+
+        <div class="stats">
+          <div class="stat">
+            <p class="stat__value tabular" data-count="{m['checks_per_day']:.1f}" data-decimals="1">{checks_per_day}</p>
+            <p class="stat__label">Checks per day · {m['days']}-day average</p>
+          </div>
+          <div class="stat">
+            <p class="stat__value tabular" data-count="{m['saved_seconds'] / 3600.0:.1f}" data-decimals="1" data-suffix=" h">{saved_hours} h</p>
+            <p class="stat__label">Hours saved · {before_hours} h manual − {after_hours} h machine</p>
+          </div>
+          <div class="stat">
+            <p class="stat__value tabular" data-count="{m['error_rate']:.1f}" data-decimals="1" data-suffix="%">{error_rate}%</p>
+            <p class="stat__label">Error rate · {m['failed']} failed of {m['total']} runs</p>
+          </div>
+          <div class="stat">
+            <p class="stat__value tabular" data-count="{m['total']}">{m['total']}</p>
+            <p class="stat__label">Checks automated · every run kept on record</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="week">
+      <div class="container">
+        <div class="section__head">
+          <p class="eyebrow">01 — Last {m['days']} days</p>
+          <h2 class="headline">Checks <em>per day</em>.</h2>
+          <p class="lead">{esc(week_note)}</p>
+        </div>
+        <div class="card" data-reveal>
+          <div class="weekchart" role="img" aria-label="Checks per day over the last {m['days']} days">
+            {''.join(bars)}
+          </div>
+          <div class="legend">
+            <span><i></i>Passed</span>
+            <span><i class="bad"></i>Failed</span>
+            <span class="mono">peak {m['daily_max']} / day</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="before-after">
+      <div class="container">
+        <div class="section__head">
+          <p class="eyebrow">02 — Before / after</p>
+          <h2 class="headline">Same checks, <em>less desk time</em>.</h2>
+          <p class="lead">Before is what the work costs by hand at {manual:g} minutes a check. After is the measured machine time from the transcripts — the pointer stays free for whoever is at the Mac.</p>
+        </div>
+        <div class="bento" data-stagger>
+          <article class="card bento__item" data-reveal>
+            <p class="card__meta">Before · manual</p>
+            <p class="stat__value tabular" style="font-size:var(--text-4xl);margin-block:var(--sp-3)">{before_hours} h</p>
+            <p class="card__text">{m['ok']} of {m['total']} checks passed × {manual:g} min — someone doing each check by hand.</p>
+            <p class="card__meta">{m['total']} checks in the period</p>
+          </article>
+          <article class="card bento__item" data-reveal>
+            <p class="card__meta">After · Evil Twin</p>
+            <p class="stat__value tabular" style="font-size:var(--text-4xl);margin-block:var(--sp-3)">{after_hours} h</p>
+            <p class="card__text">Machine time across {m['total']} runs · {esc(_fmt_duration(m['avg_seconds']))} average per check · {m['failed']} failed.</p>
+            <p class="card__meta">background input · pointer untouched</p>
+          </article>
+          <article class="card bento__item" data-reveal>
+            <p class="card__meta">Hours back</p>
+            <p class="stat__value tabular accent-text" style="font-size:var(--text-4xl);margin-block:var(--sp-3)">{saved_hours} h</p>
+            <p class="card__text">Saved over the period · {week_saved} h over the last {m['days']} days · error rate {error_rate}%.</p>
+            <p class="card__meta">human time back</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="recipes">
+      <div class="container">
+        <div class="section__head">
+          <p class="eyebrow">03 — By workflow</p>
+          <h2 class="headline">Every recipe <em>on the board</em>.</h2>
+          <p class="lead">Each row is one recipe from the transcripts, with its own pass rate and measured run time.</p>
+        </div>
+        {recipes_block}
+      </div>
+    </section>
+
+    <section class="section" id="runs">
+      <div class="container">
+        <div class="section__head">
+          <p class="eyebrow">04 — Recent runs</p>
+          <h2 class="headline">Receipts, <em>step by step</em>.</h2>
+          <p class="lead">The latest {len(m['recent'])} runs, newest first — the same transcripts the numbers above are computed from.</p>
+        </div>
+        {recent_block}
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="cta-band">
+          <p class="eyebrow">Pilot review</p>
+          <h2 class="headline">Built from <em>receipts</em>.</h2>
+          <p class="lead cta-band__lead">{close_lead}</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer__bottom">
+        <span>Evil Twin Studio · generated {esc(stamp)}</span>
+        <span class="mono">Styled with <a href="https://armature.midnightdev.dev">Armature</a> · MIT</span>
+      </div>
+    </div>
+    <div class="footer__wordmark" aria-hidden="true">EVIL TWIN</div>
+  </footer>
+
+  <div class="grain" aria-hidden="true"></div>
+  <script>
+{js}
+  </script>
+</body>
+</html>
+"""
+
+
+def cmd_report(args) -> int:
+    if args.days < 1 or args.days > 31:
+        raise EviltwinError("--days wants 1 to 31")
+    if args.manual_minutes < 0:
+        raise EviltwinError("--manual-minutes wants a number of minutes (0 or more)")
+    runs_dir = Path(args.runs).expanduser() if args.runs else STATE_DIR / "runs"
+    runs = load_runs(runs_dir)
+    metrics = report_metrics(runs, days=args.days, manual_minutes=args.manual_minutes)
+    client = None
+    if args.client is not None:
+        client = args.client.strip() or "Client"
+    document = render_report(metrics, client=client, title=args.title, og_image=getattr(args, "og_image", None))
+    out = Path(args.out).expanduser()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(document)
+    who = f" for {client}" if client else ""
+    print(f"eviltwin: scoreboard{who} — {metrics['total']} checks, {metrics['failed']} failed, "
+          f"{_fmt_hours(metrics['saved_seconds'])} h saved → {out}")
+    return 0
+
+
 # --------------------------------------------------------------------------- argparse
 def add_target_args(p, windowed: bool = True):
     p.add_argument("--app", help="app name (e.g. \"Google Chrome\") — the window to work in")
@@ -1287,6 +1813,18 @@ def build_parser() -> argparse.ArgumentParser:
     scr = scsub.add_parser("remove", help="remove a schedule")
     scr.add_argument("name")
     scr.set_defaults(func=cmd_schedule)
+
+    rp = sub.add_parser("report", help="build a static Studio scoreboard from the run transcripts (Armature)")
+    rp.add_argument("--client", nargs="?", const="", default=None, metavar="NAME",
+                    help="client-facing report; optional client name (e.g. --client \"Smile Dental\")")
+    rp.add_argument("--out", default="report.html", help="write the HTML here (default: report.html)")
+    rp.add_argument("--runs", help="folder of run transcripts (default: $EVILTWIN_STATE/runs)")
+    rp.add_argument("--days", type=int, default=7, help="days in the bar chart and checks/day average (default: 7)")
+    rp.add_argument("--manual-minutes", type=float, default=6.0,
+                    help="minutes a person needs per check without Evil Twin (default: 6)")
+    rp.add_argument("--title", help="override the page title")
+    rp.add_argument("--og-image", help="absolute URL for the social preview image (og:image / twitter:image)")
+    rp.set_defaults(func=cmd_report)
     return parser
 
 

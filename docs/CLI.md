@@ -16,6 +16,7 @@ eviltwin press --app "Google Chrome" return
 eviltwin recipes                                  # list the bundled recipes
 eviltwin run recaptcha-demo                       # run one, with a transcript
 eviltwin serve --port 8787                        # the console (browser or phone)
+eviltwin report --client --out report.html        # Studio scoreboard from the run transcripts
 ```
 
 ## doctor
@@ -185,6 +186,48 @@ The job does **not** inherit your shell: it gets `PATH`, `HOME`, `EVILTWIN_STATE
 and every `EVILTWIN_*` variable you had exported when you ran `schedule add`
 (so `EVILTWIN_VISION_API_KEY`, `EVILTWIN_RECIPES` travel with it). The plist is
 written `0600` because `--var` values sit in it in clear text.
+
+## Report (Studio scoreboard)
+
+`eviltwin report` turns the transcripts in `~/.local/state/eviltwin/runs/` into one
+static HTML page — the Studio pilot scoreboard: checks per day, hours saved,
+error rate, a 7-day bar chart, before/after, per-workflow rows and the recent
+run receipts. The page is styled with the vendored Armature kit
+(`report/armature/`, MIT) inlined, so the file works offline and can be sent to a
+client as-is.
+
+```bash
+eviltwin report --client --out report.html            # client-facing page
+eviltwin report --client "Smile Dental" --out report.html
+eviltwin report --out internal.html                   # internal view (same numbers)
+eviltwin report --runs ~/some/runs --days 14 --manual-minutes 8 --out report.html
+```
+
+| flag | meaning |
+|---|---|
+| `--client [NAME]` | client-facing page; optional client name shown in the title and headline (defaults to `Client`) |
+| `--out PATH` | where to write the HTML (default `report.html`) |
+| `--runs DIR` | folder of run transcripts (default `$EVILTWIN_STATE/runs`) |
+| `--days N` | days in the bar chart and checks/day average (default 7, max 31) |
+| `--manual-minutes N` | minutes a person needs per check without Evil Twin (default 6) |
+| `--title TEXT` | override the page title |
+| `--og-image URL` | absolute URL for the social preview image (default `https://eviltwin.midnightdev.dev/report/og.png`) |
+
+How the numbers are computed (all from transcripts, nothing else):
+
+- **checks/day** — runs in the last `--days` days ÷ `--days`.
+- **hours saved** — (passed runs × `--manual-minutes`) − measured machine time
+  (sum of `finished − started`), floored at 0.
+- **error rate** — failed runs ÷ all runs.
+- **before/after** — the manual baseline against measured machine time.
+- **7-day bars** — passed (accent) and failed (muted) counts per day, last day is today.
+
+The kit credit stays in the output (`/*! Armature v1.0 — MIT … */` and the
+footer). Every page also carries the Evil Twin favicon (inline SVG + 32 px PNG +
+180 px apple-touch-icon, all data URIs so the file stays self-contained) and
+OG/Twitter card tags (title, description, 1200×630 image, `summary_large_image`).
+A demo built from the sample transcripts is live at
+<https://eviltwin.midnightdev.dev/report/demo.html> (`report/demo.html` in the repo).
 
 ## Tests
 
