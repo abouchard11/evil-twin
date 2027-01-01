@@ -208,7 +208,7 @@ details.picker[open]>summary{border-bottom:1px solid var(--line)}
     <a class="n" href="#phone">Phone control</a>
     <a class="n" href="#cli">CLI &amp; recipes</a>
     <a class="n keep" href="#pricing">Pricing</a>
-    <a class="n" href="#faq">FAQ</a>
+    <a class="n" href="./market.html">Marketplace</a>
     <a class="btn sm" href="https://github.com/abouchard11/evil-twin" target="_blank" rel="noopener">GitHub ↗</a>
   </div>
 </nav>
@@ -222,7 +222,7 @@ details.picker[open]>summary{border-bottom:1px solid var(--line)}
         <p class="lead">Start a saved workflow from your phone’s browser and follow each step. Back at your desk, keep using your Mac while Evil Twin clicks and types with its own blue cursor.</p>
         <div class="actions">
           <a class="btn pri" href="#phone">Watch phone control ↓</a>
-          <a class="btn" href="#pricing">See pricing</a>
+          <a class="btn" href="./market.html">Try free workflow tools</a>
         </div>
         <div class="cmdwrap">
           <div class="cmd"><span class="p">$</span> git clone https://github.com/abouchard11/evil-twin &amp;&amp; cd evil-twin &amp;&amp; ./install.sh</div>
@@ -392,7 +392,7 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
         <p class="who">First 100 subscribers · 250 Vision solves/month</p>
         <ul>
           <li><strong>Evil Twin Vision</strong> — hosted image-grid captcha classifier, no API key. Standard plans ($19/month or $190/year) include 500 solves/month. Extra solves cost $10 per 1,000.</li>
-          <li><strong>Recipe packs</strong> — tested recipes by job (portal forms, document pulls, check-ins).</li>
+          <li><strong>Recipe templates</strong> for dental, freight and county records. Adapt and test them for your portals.</li>
           <li>Pro builds and priority fixes for your Freefall/cua-driver stack</li>
           <li>License key for Vision and the packs — <span class="mono">eviltwin license activate &lt;key&gt;</span>. The console and schedules are free today.</li>
           <li>Email support from the people who built it</li>
@@ -406,7 +406,7 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
         <div class="amt">$1,500<small> pilot</small></div>
         <p class="who">then $795/month for the first three locations ($900 after)</p>
         <ul>
-          <li>We put <strong>one workflow</strong> on a Mac mini at your front desk — pick from <a class="link" href="#workflows">231 portal jobs</a> (dental verification, freight onboarding, county pulls, or yours)</li>
+          <li>We put <strong>one workflow</strong> on a Mac mini at your front desk — pick from <a class="link" href="#workflows">231 project ideas</a> (dental verification, freight onboarding, county pulls, or yours)</li>
           <li>30-day pilot: up to 500 checks and a scoreboard (checks a day, hours saved, error rate)</li>
           <li>A person handles the exceptions; we maintain and fix the recipe</li>
           <li>It runs in your own logins, so no credentials leave your Mac</li>
@@ -439,7 +439,7 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
     <p class="small muted" style="margin-top:14px">Dental row: a 3-dentist practice doing ~500 verifications a month. Costs read live from vendor pages on 2026-12-31.</p>
 
     <details class="picker" id="wfPicker">
-      <summary><span><strong><span id="wfCount">231</span> workflows</strong> the same agent runs on a Mac — pick yours</span></summary>
+      <summary><span><strong><span id="wfCount">231</span> workflows</strong> to explore for a custom Mac build</span></summary>
       <div class="picker__body">
         <input class="picker__input" id="wfFilter" type="search" placeholder="Filter: dental, COI, recorder, payroll, permit…" autocomplete="off" aria-label="Filter workflows">
         <select class="picker__sel" id="wfSel" size="12" aria-label="Choose a workflow"></select>
@@ -457,10 +457,8 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
     <details><summary>Does it really not move my mouse?</summary><p>Correct. Clicks are posted to the target process (Accessibility press or CGEvent to the pid). <code>demo/run_captcha.py</code> checks <code>NSEvent.mouseLocation</code> before and after a full checkbox → grid → VERIFY → Submit run and prints the delta: 0 px.</p></details>
     <details><summary>Which models does it need?</summary><p>The core is yours: no key at all to click and type. The planner is any OpenAI-compatible endpoint (Freefall), the safety decider is TypeSafe Jev, and image-grid captchas use a vision model via <code>EVIL_TWIN_VISION_*</code> — or Pro's hosted Evil Twin Vision, so you don't need a key.</p></details>
     <details><summary>Mac only?</summary><p>The app and the driver are sorted for macOS 14+ today. Freefall and cua-driver have Linux/Windows clients upstream; we have not tested that path. Studio supplies a Mac mini when the office is on Windows.</p></details>
-    <details><summary>I run a dental office. What do we get?</summary><p>Insurance verification on a Mac mini at your front desk. It works in the payer portals you already log in to and pulls benefits and deductibles, while the front desk keeps using the Mac. We install it, run up to 500 checks over 30 days, and give you the scoreboard. If it doesn't beat your current process, you don't continue.</p></details>
-    <details><summary>What leaves my Mac?</summary><p>The brain and driver run locally (127.0.0.1). What leaves is what you configure: your planner model, the Jev decider, and the screenshot of an image grid sent to your vision model (or to Evil Twin Vision on Pro). Nothing else.</p></details>
-    <details><summary>Is solving captchas allowed?</summary><p>It's a real reCAPTCHA v2 demo page and it runs in your own logged-in session. Check the terms of whatever you point it at; for Studio work we keep a human in the loop and only automate portals the client already uses.</p></details>
-    <details><summary>What is the Studio pilot, exactly?</summary><p>30 days, $1,500: we put Evil Twin on a Mac mini at your desk, build one workflow end to end, run up to 500 checks, and hand you a scoreboard. If it doesn't beat your current process, you don't continue. Then $795/month for the first three locations ($900/month after) with monitoring and fixes.</p></details>
+    <details><summary>I run a dental office. What do we get?</summary><p>Insurance verification on a Mac mini at your front desk. It works in the payer portals you already log in to and pulls benefits and deductibles, while the front desk keeps using the Mac. After reviewing access and data handling with you, we install it, run up to 500 checks over 30 days, and give you the scoreboard. If it doesn't beat your current process, you don't continue.</p></details>
+          <li><strong>Recipe templates</strong> for dental, freight and county records. Adapt and test them for your portals.</li>
   </div>
 </section>
 
@@ -693,9 +691,12 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
     var p = document.createElement('p'); p.textContent = o.dataset.what;
     var where = document.createElement('div'); where.className = 'where'; where.textContent = 'Typical portals: ' + o.dataset.where;
     var cta = document.createElement('div'); cta.className = 'cta';
-    var a = document.createElement('a'); a.href = 'https://calendly.com/alex-midnightdev/30min'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Start a 30-day pilot on this →';
+    var a = document.createElement('a'); a.href = 'https://calendly.com/alex-midnightdev/30min'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Discuss feasibility →';
     var m = document.createElement('a'); m.href = 'mailto:alex@midnightdev.dev?subject=' + encodeURIComponent('Evil Twin workflow: ' + o.textContent); m.textContent = 'Email it instead';
-    cta.appendChild(a); cta.appendChild(m);
+    var listing = document.createElement('a');
+    listing.href = './market.html#' + (o.dataset.cat + '-' + o.textContent).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    listing.textContent = 'Request or offer this build →';
+    cta.appendChild(listing); cta.appendChild(a); cta.appendChild(m);
     out.appendChild(cat); out.appendChild(h); out.appendChild(p); out.appendChild(where); out.appendChild(cta);
   }
   sel.addEventListener('change', show);
