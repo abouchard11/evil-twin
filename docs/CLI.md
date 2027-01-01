@@ -199,7 +199,7 @@ python3 -m venv .venv
 open ~/Harris-demo/report.html
 ```
 
-The second command repeats the same June 2025 searches. Check the report for new filings and unresolved items. A successful scan can still have missing PDFs. The monitor never orders copies or signs in. If you have authorized copies, save them in `originals/` using the names in `expected-pdfs.txt`. The next scan marks matching local PDFs for review.
+The second command repeats the same June 2025 searches. The default scan reads the public index only. A successful index scan can still have missing PDFs. If you have authorized copies, save them in `originals/` using the names in `expected-pdfs.txt`. The next scan marks matching local PDFs for review.
 
 **Use your own list** in a separate folder. Save the [marketplace](https://eviltwin.midnightdev.dev/market/harris-county.html) template as `~/Harris/watchlist.csv`. Give each row a unique label and the Clerk's subdivision and lot. Include block and section when available. Search terms go to the Clerk. Your source sheet stays intact.
 
@@ -210,13 +210,26 @@ open ~/Harris/report.html
 
 Use the same scan command next time. The first scan starts seven days back and saves that start date. Subsequent checks reread the window through today in Houston. `--to` freezes the cutoff across runs. Use `--from YYYY-MM-DD` alone to resume a moving cutoff. See [watchlist format, search limits and review steps](HARRIS-COUNTY.md).
 
+**Optional PDF check** for an existing watchlist. Install the PDF reader once, then sign in directly on the Clerk's site in the Chrome window that opens. Use a private Mac workspace. Each workspace uses a dedicated Chrome profile with the Download PDFs setting enabled. Leave passwords and verification codes out of commands and files.
+
+```sh
+.venv/bin/python -m pip install pypdf
+.venv/bin/python bin/eviltwin harris --workspace ~/Harris --sign-in
+```
+
+For the next check, use `.venv/bin/python bin/eviltwin harris --workspace ~/Harris --pdfs`. This checks existing copies and tries the Clerk's free viewer for missing files. It never orders or pays for copies. Files are organized by filing number under `originals/`. Review the report and `review.csv` if a file is unavailable, changed or needs sign-in. A pending PDF returns a nonzero status even if the index updated. Successful reuse of saved PDFs alone cannot establish that the Clerk will still allow a new download.
+
 **Optional Friday check** after reviewing a manual run. Only run the next command if you want to install or replace the job. It uses this checkout and Python environment while you are logged in.
 
 ```sh
 .venv/bin/python bin/eviltwin schedule add harris-friday --harris-workspace ~/Harris --days fri --at 09:00
 ```
 
-This runs at 9 a.m. Mac local time. Keep the folder, checkout and environment in place. Run the command again with a different time to change it. Check `schedule list` for load status and `~/Library/Logs/eviltwin-harris-friday.log` for the last scan. Use `.venv/bin/python bin/eviltwin schedule remove harris-friday` to stop. The marketplace only remembers your shortcut. The Mac handles scheduling.
+This runs at 9 a.m. Mac local time. Append `--pdfs` to the schedule command to include PDF checks. Scheduled runs cannot start an interactive sign-in. If the Clerk requires one, use the manual `--sign-in` command again.
+
+Keep the folder, checkout and environment in place. Run the schedule command again with a different time to change it. Check `schedule list` for load status and `~/Library/Logs/eviltwin-harris-friday.log` for the last scan. Use `.venv/bin/python bin/eviltwin schedule remove harris-friday` to stop. The marketplace only remembers your shortcut. The Mac handles scheduling.
+
+To check the download flow offline, run `.venv/bin/python tests/harris_browser.py`. It uses generated files and a temporary Chrome profile, with no sign-in.
 
 ## Schedule
 
