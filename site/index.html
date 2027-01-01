@@ -180,6 +180,12 @@ details.picker[open]>summary{border-bottom:1px solid var(--line)}
 .picker__out .cta{margin-top:12px;display:flex;flex-wrap:wrap;gap:14px;align-items:center}
 .picker__out .cta a{color:var(--blue);font-size:13px}
 .picker__hint{color:var(--mut);font-size:12px;margin:12px 0 0}
+.practice{border:1px solid var(--line);border-radius:14px;background:#10131b;padding:16px;margin:16px 0;font-size:14px}
+.practice button{min-height:44px;margin:10px 4px 0 0}
+.practice button:disabled{opacity:.5;cursor:default}
+.practice output{display:block;color:#bcd5ff;margin-top:10px}
+#phone details code{overflow-wrap:anywhere;user-select:all}
+#phone details p{color:#ccc}
 #phone{margin-top:38px;padding:36px 0 0;border-top:1px solid var(--line)}
 .remote-layout{display:grid;grid-template-columns:2fr 3fr;gap:30px;align-items:center}
 .remote-layout>*{min-width:0}
@@ -261,7 +267,31 @@ details.picker[open]>summary{border-bottom:1px solid var(--line)}
           <div class="eyebrow"><i></i> Phone control · Included free</div>
           <h2 id="phone-title">Run a Mac workflow from your phone.</h2>
           <p class="sub">Open the console in your phone’s browser, pick a saved recipe and tap Run. Follow the log or tap Look to see a screenshot of the Mac window.</p>
-          <a class="link" href="https://github.com/abouchard11/evil-twin/blob/main/docs/CLI.md#console">Set up the phone console ↗</a>
+          <div class="practice">
+            <strong>Try a sample sales export</strong>
+            <small>Simulation only. No Mac connection or file changes.</small>
+            <button type="button" class="btn pri" id="sampleRun">Run</button>
+            <button type="button" class="btn" id="sampleLook" disabled>Look</button>
+            <output id="sampleLog" role="status">Ready · 3 sample orders</output>
+            <pre id="sampleResult" hidden>sales.csv
+order,total_usd
+101,120
+102,85
+103,45</pre>
+          </div>
+          <details><summary>Connect your iPhone</summary>
+            <p>1. After installing, open Terminal on your Mac and run <code>eviltwin doctor</code>. Resolve any failed checks first.</p>
+            <p>2. On trusted home Wi-Fi, start the console on the Mac’s private Wi-Fi address. Replace MAC_WIFI_IP with that address from Network settings.</p>
+            <p><code>eviltwin serve --host MAC_WIFI_IP --port 8787</code></p>
+            <p>3. On the same Wi-Fi, open the printed link in Safari on your iPhone. Keep the token private. Anyone with the link and network access can run recipes and see screenshots.</p>
+            <p>4. Try Look on a non-sensitive window. Check the recipe before tapping Run, then watch the log. Press Control-C in Terminal to stop the console.</p>
+            <p>Plain HTTP. Never forward this port to the internet. Away from home, use your Mac’s Tailscale address with both devices connected to your private network.</p>
+            <p><a class="link" href="https://github.com/abouchard11/evil-twin/blob/main/docs/CLI.md#console">Console reference ↗</a></p>
+          </details>
+          <details><summary>Phone can’t connect?</summary>
+            <p>127.0.0.1 points to the phone itself. Start the console with the Mac’s private address above. Check that the Mac is awake and both devices can reach each other. Guest Wi-Fi may isolate devices.</p>
+            <p>If you see 401, reopen the complete link from the current Terminal session, including the token.</p>
+          </details>
           <small>Keep your Mac awake with the console running. Connect over trusted Wi-Fi or Tailscale. Keep the console private.</small>
         </div>
         <video id="phoneDemo" aria-label="Example workflow. Tap Run on iPhone, watch Evil Twin export monthly sales on the Mac, then tap Look to check the saved CSV." controls muted loop playsinline preload="none">
@@ -309,7 +339,7 @@ eviltwin type --app "Google Chrome" "hi@example.com" --into Email
 <span class="c"># run a recipe, with a transcript</span>
 eviltwin run recaptcha-demo
 
-<span class="c"># watch / run from a browser or phone</span>
+<span class="c"># Mac only · see Phone control for iPhone setup</span>
 eviltwin serve --port 8787
 
 <span class="c"># run it every morning at 8:30</span>
@@ -454,6 +484,26 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
 
 <script>
 (function(){
+  const run = document.getElementById('sampleRun');
+  const look = document.getElementById('sampleLook');
+  const log = document.getElementById('sampleLog');
+  const result = document.getElementById('sampleResult');
+  run.onclick = () => {
+    run.disabled = look.disabled = result.hidden = true;
+    log.textContent = '1/2 · Reading three sample orders…';
+    setTimeout(() => {
+      log.textContent = '2/2 · Preparing sales.csv…';
+      setTimeout(() => {
+        log.textContent = 'Done · Tap Look to check the sample file.';
+        run.textContent = 'Run again';
+        run.disabled = look.disabled = false;
+      }, 700);
+    }, 700);
+  };
+  look.onclick = () => {
+    result.hidden = false;
+    log.textContent = 'Sample sales.csv · 3 orders · $250 total';
+  };
   const demo = document.getElementById('phoneDemo');
   const mobile = matchMedia('(max-width:800px)');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
