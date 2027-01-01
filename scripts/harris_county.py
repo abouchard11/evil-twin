@@ -84,7 +84,8 @@ ROWS = """table => Array.from(table.rows).slice(1).map(row =>
 
 
 class Clerk:
-    def __init__(self, browser):
+    def __init__(self, browser, copies=None):
+        self.copies = copies
         self.page = browser.new_page()
         self.page.set_default_timeout(20000)
         self.viewer = 'unverified'
@@ -132,7 +133,7 @@ class Clerk:
         if not raw or len(raw) >= 20 or p.locator('[id*=Pager]:visible').count():
             raise RuntimeError('Check pagination or narrow the search period')
         records = [parse(row, parcel) for row in raw]
-        if self.viewer == 'unverified':
+        if self.copies is None and self.viewer == 'unverified':
             try:
                 self.check_viewer()
             except Exception:
@@ -171,6 +172,14 @@ def report(summary, checks, records):
              for row in checks]
     docs = [[escape(r['label']), '<a href="index-copies/'+r['number']+'.html">'+r['number']+'</a>',
              r['filed'], escape(r['type']), str(r['pages']), r['match'], r['latest'], r['original']] for r in records]
+    if 'downloaded' in s:
+        next_step = (f'<p>{s["downloaded"]} downloaded · {s["reused"]} rechecked locally. '
+                     'Free copies are unofficial. File and page checks do not verify legal contents.</p>')
+        if s['viewer'] == 'login required':
+            next_step += '<p>Run with <code>--sign-in</code> to reconnect to the Clerk.</p>'
+    for row, record in zip(docs, records):
+        if record['original'] == 'Checked Clerk PDF':
+            row[-1] = '<a href="originals/'+record['number']+'.pdf">Open PDF</a>'
     return (STYLE + '<title>Harris County · Recording watch</title><header><b>EVIL TWIN / HARRIS COUNTY</b>'
             f'<h1>{s["new"]} new filings · {s["scanned"]} of {len(checks)} searches complete</h1>'
             f'{s["start"]} to {s["end"]} · {s["changed"]} changed · {s["not_seen"]} no longer returned</header>'
@@ -196,6 +205,7 @@ def run(root, start, end, lookup, viewer=None):
     old = json.loads(state.read_text()) if state.exists() else {}
     previous = {k: dict(r) for k,r in old.items()}
     checks, problems, numbers = [], [], {}
+    copies = getattr(lookup, 'copies', None)
     novel = changed = missing = uncertain = lost = errors = 0
     for parcel in parcels:
         label = parcel['label']
@@ -217,6 +227,10 @@ def run(root, start, end, lookup, viewer=None):
             row['status'] = 'Incomplete · ' + type(e).__name__
             problems.append(dict(label=label, action='Repeat failed search or review date range', reason=row['status']))
             continue
+        if copies:
+            for item in results:
+                copies.collect(lookup.page, item)
+            lookup.viewer = copies.viewer
         row['hits'] = len(results)
         if not results:
             row['status'] = 'No hits'
@@ -268,6 +282,14 @@ def run(root, start, end, lookup, viewer=None):
         if number not in numbers:
             numbers[number] = r
             pdf = root / 'originals' / (number+'.pdf')
+            if copies:
+                result = copies.status.get(number, 'confirm index match before download')
+                if result == 'Checked Clerk PDF':
+                    r['original'] = result
+                    continue
+                missing += 1
+                problems.append(dict(label=r['label'], number=number, action='Review PDF', reason=result))
+                continue
             if pdf.is_file():
                 with pdf.open('rb') as f:
                     if f.read(5) == b'%PDF-':
@@ -283,11 +305,16 @@ def run(root, start, end, lookup, viewer=None):
                    scanned=len(parcels)-errors, errors=errors, hits=sum(c['hits'] or 0 for c in checks),
                    new=novel, changed=changed, not_seen=lost, total=len(old), ambiguous=uncertain,
                    missing_originals=missing, elapsed_seconds=round(time.monotonic()-t,2))
+    if copies:
+        summary.update(downloaded=copies.downloaded, reused=copies.reused)
     checks_csv = sheet(list(parcels[0])+['status','hits','new'],checks)
     data = {'filings.csv':sheet(COLUMNS,records), 'checks.csv':checks_csv,
             'review.csv':sheet(['label','number','action','reason'],problems),
             'expected-pdfs.txt':''.join(n+'.pdf\n' for n in sorted(numbers)),
             'summary.json':json.dumps(summary,indent=2)+'\n'}
+    if copies:
+        write(snapshot / 'pdf-checks.json', json.dumps(copies.status, indent=2))
+        write(snapshot / 'pdf-receipts.json', json.dumps(copies.known, indent=2))
     for name, text in data.items():
         write(snapshot / name,text)
         write(root / name,text)
@@ -296,13 +323,21 @@ def run(root, start, end, lookup, viewer=None):
     return summary
 
 
-def main():
+def main(active_context=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--workspace',required=True,type=Path)
     parser.add_argument('--demo',action='store_true',help='Create a fresh historical watchlist')
     parser.add_argument('--from',dest='start',type=date.fromisoformat)
     parser.add_argument('--to',dest='end',type=date.fromisoformat)
+    parser.add_argument('--pdfs', action='store_true', help='Collect free copies using the saved Clerk profile')
+    parser.add_argument('--sign-in', action='store_true', help='Sign in on the Clerk site and collect free copies')
     args = parser.parse_args()
+    if args.sign_in or args.pdfs:
+        try:
+            from harris_pdfs import Copies, enable_downloads, open_profile, sign_in
+            import pypdf
+        except ImportError:
+            parser.error('Install pypdf for Clerk PDF validation')
     root = args.workspace.expanduser().resolve()
     os.umask(0o077)
     root.mkdir(exist_ok=True,parents=True)
@@ -331,14 +366,23 @@ def main():
             parser.error('Install Python Playwright and Google Chrome before the first run')
         (root / 'originals').mkdir(exist_ok=True)
         write(config,json.dumps(dict(start=start.isoformat(), end=cutoff.isoformat() if cutoff else None)))
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch(channel='chrome')
-            try:
-                summary = run(root, start, end, Clerk(browser))
-            finally:
-                browser.close()
+        copies = Copies(root) if args.sign_in or args.pdfs else None
+        if active_context is not None:
+            enable_downloads(active_context)
+            summary = run(root, start, end, Clerk(active_context, copies))
+        else:
+            with sync_playwright() as pw:
+                browser = open_profile(pw, root, args.sign_in) if copies else pw.chromium.launch(channel='chrome')
+                try:
+                    if copies:
+                        enable_downloads(browser)
+                    if args.sign_in and not sign_in(browser):
+                        parser.error('Sign-in did not complete')
+                    summary = run(root, start, end, Clerk(browser, copies))
+                finally:
+                    browser.close()
         print(json.dumps(summary))
-        return int(bool(summary['errors']))
+        return int(bool(summary['errors'] or (copies and summary['missing_originals'])))
 
 
 if __name__ == '__main__':
