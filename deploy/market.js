@@ -1,6 +1,11 @@
 'use strict';
 
 const byId = id => document.getElementById(id);
+const views = byId('views');
+if (views) {
+  byId('initialPage').remove();
+  views.replaceWith(views.content);
+}
 const {industries, listings, search, related} = window.EvilGuide;
 let current;
 function download(id, text) {
@@ -124,6 +129,23 @@ const kind = byId('kind');
 const defaultTitle = 'Workflow marketplace · Evil Twin';
 const price = 'Custom Mac build · $1,500 pilot';
 const studio = 'Studio reviews your request first. The $1,500 pilot covers one workflow on a Mac for 30 days, subject to feasibility and permission.';
+const deeds = listings.find(i=>i.title==='Recorder deed and mortgage pulls');
+let requestCount = '';
+function offerRecovery(count) {
+  byId('recovery').hidden = !count;
+  const button=byId('missingPlan');
+  if (!count) { button.onclick=null; return; }
+  const amount=count+' missing PDF'+(count===1?'':'s');
+  button.textContent='Plan a request for '+amount+' →';
+  button.onclick=()=>{
+    requestCount=amount;
+    if (!plan.includes(deeds.id)) plan.push(deeds.id);
+    dismissed.delete(deeds.id);
+    removed=null;
+    savePlan();
+    navigate('plan');
+  };
+}
 const storageKey = 'evil-twin.plan.v1';
 let plan = [];
 let persisted = true;
@@ -312,6 +334,7 @@ function showListing(item) {
   const g=groupByName.get(item.industry);
   const tool=item.kind==='tool';
   const files=item.id==='county-files';
+  offerRecovery(0);
   byId('listing').className='c'+g.index;
   byId('category').replaceWith(Object.assign(link(g.id,g.short),{id:'category'}));
   byId('availability').textContent=tool?'Free · Runs in this browser':price;
@@ -325,7 +348,7 @@ function showListing(item) {
   }
   byId('portals').textContent=item.portals?'Example sources · '+item.portals:'';
   if (tool) {
-    if (files) disposeFiles=window.FileCheck.mount(byId('fileCheck'));
+    if (files) disposeFiles=window.FileCheck.mount(byId('fileCheck'),offerRecovery);
     byId('batch').open=!files;
     byId('batchTitle').textContent=files?'Only have counts? Compare totals':'Try a sample or paste your list';
     byId('instructions').textContent=item.instructions;
@@ -363,7 +386,7 @@ function proposal(role,items) {
   byId('buyer').hidden=role!=='buyer';
   byId('guidance').textContent=offer?'Describe your solution, tests and support.':'Anything we should know about the task?';
   byId('edit').open=role!=='buyer';
-  for (const field of ['cases','minutes','notes']) byId(field).value=state[field] || '';
+  for (const field of ['cases','minutes','notes','repeat']) byId(field).value=state[field] || '';
   draft();
 }
 function draft() {
@@ -377,7 +400,11 @@ function draft() {
   const lines=[subject,first?.industry, first && 'Listing ID '+first.id,
     first && 'Input · '+first.input, first && 'Output · '+first.output,first && 'Review · '+first.approval,
     offer?'Please review my approach before any introduction.':first?'Please confirm feasibility for this one workflow and agree on a sample result before any paid work.':'Please help me scope this task.',
+    mode==='buyer' && byId('repeat').value && 'Requested frequency · '+byId('repeat').value,
     workload, byId('notes').value.trim()];
+  if (mode==='buyer' && requestCount && scope.includes(deeds)) {
+    lines.push('County deed request · '+requestCount+'. Please confirm document availability and any fees before ordering.');
+  }
   if (others.length) lines.push('Separate ideas outside this pilot\n'+others.map(i=>'• '+i.title).join('\n'));
   if (offer && first.kind==='tool') lines.push('Fictional example\n'+first.sample+'\nExpected review\n'+review(first,first.sample));
   const body=lines.filter(Boolean).join('\n\n');
@@ -388,8 +415,8 @@ function draft() {
   byId('email').href=url;
   byId('email').hidden=url.length>1950 || (mode==='other' && !byId('notes').value.trim());
 }
-for (const id of ['cases','minutes','notes']) byId(id).oninput=()=>{
-  drafts.set(draftKey,{cases:byId('cases').value,minutes:byId('minutes').value,notes:byId('notes').value});
+for (const id of ['cases','minutes','notes','repeat']) byId(id).oninput=()=>{
+  drafts.set(draftKey,{repeat:byId('repeat').value,cases:byId('cases').value,minutes:byId('minutes').value,notes:byId('notes').value});
   draft();
 };
 byId('copy').onclick=async()=>{
@@ -410,7 +437,8 @@ function showPlan() {
     const remove=element('button','Remove','quiet');
     remove.setAttribute('aria-label','Remove '+item.title);
     remove.onclick=()=>{
-      removed={index,id:item.id};
+      removed={index,id:item.id,count:requestCount};
+      if (item.id===deeds.id) requestCount='';
       dismissed.add(item.id);
       plan.splice(index,1);
       savePlan();
@@ -437,6 +465,7 @@ function showPlan() {
 }
 byId('undo').onclick=()=>{
   plan.splice(removed.index,0,removed.id);
+  if (removed.id===deeds.id) requestCount=removed.count;
   dismissed.delete(removed.id);
   removed=null;
   savePlan();
@@ -472,7 +501,7 @@ function route() {
   disposeFiles?.();
   disposeFiles=null;
   clearReview();
-  for (const id of ['rows','decisions','notes','cases','minutes']) byId(id).value='';
+  for (const id of ['rows','decisions','notes','cases','minutes','repeat']) byId(id).value='';
   for (const id of ['preview','score','load','notice']) byId(id).textContent='';
   for (const id of ['email','brief','fixture']) byId(id).removeAttribute('href');
   byId('challenge').open=false;

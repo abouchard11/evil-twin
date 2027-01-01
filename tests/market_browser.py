@@ -71,6 +71,8 @@ with sync_playwright() as p:
     expect(loc('#count')).to_have_text('1')
     expect(loc('#preview')).not_to_contain_text('hours/week')
     loc('#edit summary').click()
+    loc('#repeat').select_option('Weekly')
+    expect(loc('#preview')).to_contain_text('Weekly')
     loc('#cases').fill('60')
     loc('#minutes').fill('10')
     loc('#notes').fill('Buyer example & output')
@@ -78,10 +80,10 @@ with sync_playwright() as p:
     loc('#steps .continuation a').click()
     expect(loc('#count')).to_have_text('1')
     expect(loc('.files')).to_contain_text('deed-102.pdf')
-    loc('.files .primary').click()
+    page.get_by_role('button',name='Check my files').click()
     before = list(requests)
     loc('.files textarea').fill('José.pdf\nPrivate-41.pdf\nPrivate-42.pdf')
-    loc('.files input').set_input_files([
+    loc('.files input').first.set_input_files([
         {'name': name, 'mimeType':'application/pdf', 'buffer':b'fictional test'}
         for name in ['Jose\u0301.pdf','Private-41.pdf','Private-41.pdf']])
     expect(loc('.files')).to_contain_text('Missing · 1')
@@ -90,18 +92,35 @@ with sync_playwright() as p:
         loc('.files button',).filter(has_text='Download review').click()
     report = saved.value.path().read_text()
     assert 'Private-42.pdf' in report and 'José' not in report
+    loc('.files textarea').fill('José.pdf\nPrivate-41.pdf\nPrivate-42.pdf\nPrivate-43.pdf')
+    expect(loc('#missingPlan')).to_contain_text('2 missing PDFs')
+    for number in (42,43):
+        with page.expect_file_chooser() as event:
+            loc('.files button').filter(has_text='Check more').click()
+        event.value.set_files([{'name':f'Private-{number}.pdf','mimeType':'application/pdf','buffer':b'fictional'}])
+        if number==42:
+            expect(loc('#missingPlan')).to_contain_text('1 missing PDF')
+    expect(loc('#missingPlan')).to_be_hidden()
+    expect(loc('.files')).to_contain_text('Duplicates in selected files')
+    loc('.files button').filter(has_text='Undo').click()
+    expect(loc('#missingPlan')).to_contain_text('1 missing PDF')
     loc('#add').click()
     assert requests == before
     expect(loc('#count')).to_have_text('2')
-    expect(loc('.files')).to_contain_text('Private-42.pdf')
-    loc('#planLink').click()
+    expect(loc('.files')).to_contain_text('Private-43.pdf')
+    loc('#missingPlan').click()
+    expect(loc('#preview')).to_contain_text('1 missing PDF')
+    for selector in ['#brief','#email']:
+        body=unquote(loc(selector).get_attribute('href'))
+        assert '1 missing PDF' in body and 'Private-' not in body
+    assert 'Private-' not in page.url
     assert 'Private-' not in page.content() and 'Private-' not in page.url
     assert 'Private-' not in page.evaluate('JSON.stringify(localStorage)')
     assert 'Buyer example' not in page.evaluate('JSON.stringify(localStorage)')
     expect(loc('#preview')).to_contain_text('Buyer example & output')
     expect(loc('#steps .row')).to_have_count(2)
     loc('.planRow button').last.click()
-    expect(loc('.continuation')).to_have_count(0)
+    expect(loc('#steps .continuation')).to_have_count(0)
     loc('#undo').click()
     loc('.planRow button').first.click()
     expect(loc('#count')).to_have_text('1')
@@ -110,6 +129,7 @@ with sync_playwright() as p:
     page.reload()
     expect(loc('#count')).to_have_text('2')
     assert 'Buyer example' not in loc('#preview').inner_text()
+    assert '1 missing PDF' not in loc('#preview').inner_text()
     loc('#return').click()
     loc('#search').fill('Who owns this parcel?')
     loc('#search').press('Enter')

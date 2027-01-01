@@ -81,6 +81,11 @@
 </section>
 <section id="local">
 <div id="fileCheck"></div>
+<div class="continuation" id="recovery" hidden>
+<h3>Need copies from the county?</h3>
+<p>Add a deed request to your plan. Only the missing count goes into the draft. No filenames, orders or charges.</p>
+<button id="missingPlan"></button>
+</div>
 <details id="batch"><summary id="batchTitle">Compare a batch</summary>
 <strong id="instructions"></strong>
 <p>Use anonymous references only. Leave out names, private records and credentials. This check runs in your browser and never opens a portal.</p>
@@ -126,6 +131,10 @@
 <p id="proposalInfo"></p>
 <details id="edit"><summary>Customize the details</summary>
 <div id="buyer">
+<label>How often would you like this done?
+<select id="repeat"><option value="">Decide later</option><option>Once</option><option>Daily</option><option>Weekly</option><option>Monthly</option></select>
+</label>
+<p>This is a request. Nothing is scheduled here.</p>
 <div class="numbers">
 <label>Cases per week<input id="cases" type="number" min="1" max="100000"></label>
 <label>Minutes per case<input id="minutes" type="number" min="1" max="1440"></label>

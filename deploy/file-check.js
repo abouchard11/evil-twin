@@ -39,7 +39,7 @@
     };
   }
 
-  function mount(container) {
+  function mount(container, onMissing) {
     const element = (tag, label, parent, className) => {
       const node = document.createElement(tag);
       node.textContent = label;
@@ -71,6 +71,22 @@
     summary.setAttribute('role', 'status');
     const results = element('div', '', panel);
     const actions = element('div', '', panel, 'actions');
+    const more = button('Check more files', actions, 'primary');
+    const undo = button('Undo last selection', actions);
+    const batches = [];
+    more.onclick = () => {
+      const picker = document.createElement('input');
+      picker.type = 'file';
+      picker.multiple = true;
+      picker.accept = actual.accept;
+      picker.onchange = () => {
+        if (!panel.isConnected || !picker.files.length) return;
+        batches.push(Array.from(picker.files, file => file.name));
+        update();
+      };
+      picker.click();
+    };
+    undo.onclick = () => { batches.pop(); update(); };
     const download = button('Download review (.txt)', actions);
     const retry = button('Copy missing names', actions);
     const clear = button('Clear', actions);
@@ -85,6 +101,9 @@
 
     function render(wanted, found, sample = false) {
       const findings = compare(wanted, found);
+      onMissing(sample ? 0 : findings.missing.length);
+      more.hidden = sample || !findings.missing.length;
+      more.textContent = 'Check more files · ' + findings.missing.length + ' missing';
       retry.hidden = sample || !findings.missing.length;
       retry.textContent = 'Copy missing names';
       retry.onclick = async () => {
@@ -99,7 +118,8 @@
         ['Invalid expected names', findings.invalidExpected], ['Invalid selected names', findings.invalidActual]
       ].filter(([, names]) => names.length);
       const counts = `${wanted.length} expected, ${found.length} selected.`;
-      const headline = groups.length ? 'Filenames need review.' : 'All filenames match.';
+      const headline = !groups.length ? 'All filenames match.' : findings.missing.length
+        ? 'Filenames need review.' : 'No missing names found. Review the other flags below.';
 
       summary.textContent = [sample && 'Example with fictional filenames.', counts, headline]
         .filter(Boolean).join(' ');
@@ -114,12 +134,15 @@
 
     function update() {
       releaseDownload();
+      more.hidden = true;
+      undo.hidden = !batches.length;
       retry.hidden = true;
       retry.onclick = null;
       const wanted = expected.value.split(/[\r\n\t]+/).map(name => name.trim()).filter(Boolean);
-      const found = Array.from(actual.files, file => file.name);
+      const found = Array.from(actual.files, file => file.name).concat(batches.flat());
       download.disabled = !wanted.length || !found.length;
       if (download.disabled) {
+        onMissing(0);
         summary.textContent = 'Enter expected names and select downloaded PDFs to compare.';
         results.replaceChildren();
         report = '';
@@ -136,10 +159,11 @@
       expected.focus();
     });
     expected.addEventListener('input', update);
-    actual.addEventListener('change', update);
+    actual.addEventListener('change', () => { batches.length = 0; update(); });
     clear.addEventListener('click', () => {
       expected.value = '';
       actual.value = '';
+      batches.length = 0;
       update();
       expected.focus();
     });
@@ -158,6 +182,7 @@
     return () => {
       expected.value = '';
       actual.value = '';
+      batches.length = 0;
       report = '';
       releaseDownload();
       panel.replaceChildren();

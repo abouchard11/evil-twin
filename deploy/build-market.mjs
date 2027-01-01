@@ -82,23 +82,25 @@ function makePage(id, type, title, description, body) {
     '<meta property="og:url" content="' + url + '">',
     '<meta name="evil-twin-' + type + '" content="' + id + '">'
   ].join('\n');
-  const fallback = `<noscript><section>
-<h2>${escape(title)}</h2>
+  const fallback = `<section id="initialPage">
+<h1>${escape(title)}</h1>
 <p>${details}</p>
 ${body}
 <p><a href="../market.html">Back to the workflow marketplace</a></p>
-</section></noscript>`;
+</section><template id="views">`;
   let html = replaceRequired(template, /<title>[^<]*<\/title>/i, '<title>' + label + '</title>');
   html = replaceRequired(html, /<meta\s+name=["']description["'][^>]*>/i, head);
-  return replaceRequired(html, '<!--market-fallback-->', fallback);
+  html = replaceRequired(html, '<!--market-fallback-->', fallback);
+  return replaceRequired(html, '</main>', '</template></main>');
 }
 
 const pages = new Map();
 for (const listing of listings) {
   const industry = industriesByName.get(listing.industry);
-  const detail = listing.kind === 'tool' ? 'Enable JavaScript to run this check in your browser.'
+  const detail = listing.kind === 'tool' ? escape(listing.approval)
     : 'Evil Twin Studio can review a $1,500 pilot for one workflow over 30 days.';
-  const body = `<p><strong>${availability(listing)}</strong>. ${detail}</p>
+  const body = `<p>Start with ${escape(listing.input)}.</p>
+<p><strong>${availability(listing)}</strong>. ${detail}</p>
 <p><a href="${industry.id}.html">Browse ${escape(industry.name)} workflows</a></p>`;
   pages.set(pagePath(listing.id), makePage(listing.id, 'listing', listing.title, listing.description, body));
 }
