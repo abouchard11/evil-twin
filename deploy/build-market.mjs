@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import vm from 'node:vm';
 
 const origin = 'https://eviltwin.midnightdev.dev';
-const sources = ['workflows.js', 'market.html', 'market.css', 'market.js', 'guide.js', 'file-check.js', 'referrals.js', 'partners.html', 'account.html', 'vertical-county.html', 'vertical-dental.html', 'vertical-freight.html', 'index.html', 'privacy.html'];
+const sources = ['closeout/index.html', 'closeout/app.js', 'closeout/check.js', 'closeout/style.css', 'workflows.js', 'market.html', 'market.css', 'market.js', 'guide.js', 'file-check.js', 'referrals.js', 'partners.html', 'account.html', 'vertical-county.html', 'vertical-dental.html', 'vertical-freight.html', 'index.html', 'privacy.html'];
 const read = file => readFileSync(file, 'utf8');
 
 if (existsSync('../report')) {

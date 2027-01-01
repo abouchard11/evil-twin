@@ -16,6 +16,7 @@ happens.
   eviltwin run recaptcha-demo           run a recipe, with a transcript
   eviltwin run recipes/mine.json --var email=you@example.com
   eviltwin serve --port 8787            a small console for a browser or phone
+  eviltwin closeout 2026-12 USD payouts.csv deposits.csv [agent.csv]
   eviltwin harris --workspace ~/Harris   check a saved Harris County watchlist
   eviltwin schedule add morning --recipe recaptcha-demo --at 08:30
   eviltwin schedule list | remove NAME
@@ -1254,6 +1255,28 @@ def cmd_serve(args) -> int:
     return 0
 
 
+def cmd_closeout(args) -> int:
+    """Use the same independent comparison as the phone. No Mac driver, credentials or API."""
+    node = shutil.which("node")
+    if not node:
+        raise EviltwinError("Closeout requires Node.js 22 or newer.")
+    command = [node, str(ROOT / "scripts" / "closeout.mjs")]
+    if args.example:
+        command.append("--example")
+    if args.deliver:
+        command.extend(["--deliver", str(args.deliver.resolve())])
+    if args.against:
+        command.extend(["--against", str(args.against.resolve())])
+    command.extend([args.period, args.currency, str(args.payouts.resolve()), str(args.deposits.resolve())])
+    if args.assistant:
+        command.append(str(args.assistant.resolve()))
+    try:
+        result = subprocess.run(command, timeout=90, check=False)
+    except OSError as error:
+        raise EviltwinError("Closeout could not start.") from error
+    return result.returncode if result.returncode in (0, 2) else 1
+
+
 def harris_command(workspace: Path) -> list[str]:
     script = ROOT / "scripts" / "harris_county.py"
     if not script.is_file():
@@ -2196,6 +2219,17 @@ def build_parser() -> argparse.ArgumentParser:
     sv.add_argument("--session")
     sub.add_parser("activation", help="show local first saved success").set_defaults(func=cmd_activation)
     sv.set_defaults(func=cmd_serve)
+
+    co = sub.add_parser("closeout", help="check payouts against deposits and an optional assistant CSV")
+    co.add_argument("period", metavar="YYYY-MM")
+    co.add_argument("currency", choices=["USD", "CAD", "EUR", "GBP", "AUD"])
+    co.add_argument("payouts", type=Path)
+    co.add_argument("deposits", type=Path)
+    co.add_argument("assistant", type=Path, nargs="?")
+    co.add_argument("--deliver", type=Path, help="write a private review packet and print only its summary")
+    co.add_argument("--against", type=Path, help="require the original payout list from a prior receipt")
+    co.add_argument("--example", action="store_true", help="label fictional inputs in the receipt and packet")
+    co.set_defaults(func=cmd_closeout)
 
     hc = sub.add_parser("harris", help="check the Harris County public index using a local watchlist")
     hc.add_argument("--workspace", required=True, type=Path, metavar="DIR", help="folder for watchlist.csv and scan results")

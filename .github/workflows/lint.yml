@@ -45,7 +45,7 @@ jobs:
       - name: Marketplace landing pages and local tools
         run: |
           node tests/guide.mjs
-          node --test tests/file_check.mjs tests/packs.mjs tests/auth_codes.mjs tests/partners_and_plans.mjs tests/webhook_signature.mjs
+          node --test tests/closeout.mjs tests/file_check.mjs tests/packs.mjs tests/auth_codes.mjs tests/partners_and_plans.mjs tests/webhook_signature.mjs
           cd deploy && node build-market.mjs
 
       - name: Recipes are valid JSON with a name
@@ -86,5 +86,5 @@ jobs:
           python3 tests/test_harris_county.py
           python3 tests/test_jev_payout.py
           node tests/guide.mjs
-          node --test tests/file_check.mjs tests/packs.mjs tests/auth_codes.mjs tests/partners_and_plans.mjs tests/webhook_signature.mjs
+          node --test tests/closeout.mjs tests/file_check.mjs tests/packs.mjs tests/auth_codes.mjs tests/partners_and_plans.mjs tests/webhook_signature.mjs
           cd deploy && node build-market.mjs
