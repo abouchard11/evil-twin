@@ -194,6 +194,22 @@ details.picker[open]>summary{border-bottom:1px solid var(--line)}
 #phoneDemo{display:block;width:100%;aspect-ratio:16/9;border-radius:16px;background:#04060c;outline:1px solid #30384a}
 @media(max-width:800px){.remote-layout{grid-template-columns:1fr;gap:18px}#phoneDemo{aspect-ratio:9/16;max-width:min(420px,48svh);margin:auto}nav .wrap{gap:12px}}
 @media(max-width:380px){nav .wrap{gap:8px;padding:0 12px}.brand{gap:4px}.btn.sm{padding:8px}}
+/* example cases */
+.cases{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:22px 0 12px}
+@media(max-width:860px){.cases{grid-template-columns:1fr}}
+.case{border:1px solid var(--line);border-radius:16px;padding:20px;background:var(--card);display:flex;flex-direction:column;gap:12px}
+.case__top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.case__tag{font-size:13.5px;font-weight:600;color:var(--fg)}
+.case__ex{font:10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:3px 8px;white-space:nowrap}
+.case__nums{display:grid;grid-template-columns:1fr 1fr;gap:10px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:14px 0}
+.case__nums p{margin:0}
+.case__n{display:block;font-size:26px;font-weight:650;letter-spacing:-.03em;line-height:1.05;color:var(--fg)}
+.case__nums small{display:block;color:var(--mut);font-size:12px;margin-top:3px}
+.case__dl{margin:0;display:grid;gap:8px;font-size:13px}
+.case__dl div{display:grid;grid-template-columns:38px 1fr;gap:8px}
+.case__dl dt{color:var(--mut);font:11px var(--mono);text-transform:uppercase;letter-spacing:.05em;padding-top:2px}
+.case__dl dd{margin:0;color:#c8c8c8}
+.case .link{margin-top:auto;font-size:13px}
 </style>
 </head>
 <body>
@@ -208,6 +224,7 @@ details.picker[open]>summary{border-bottom:1px solid var(--line)}
     <a class="n" href="#phone">Phone control</a>
     <a class="n" href="#cli">CLI &amp; recipes</a>
     <a class="n keep" href="#pricing">Pricing</a>
+    <a class="n" href="#cases">Example cases</a>
     <a class="n" href="./market.html">Marketplace</a>
     <a class="btn sm" href="https://github.com/abouchard11/evil-twin" target="_blank" rel="noopener">GitHub ↗</a>
   </div>
@@ -447,6 +464,52 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
         <p class="picker__hint">Don't see yours? <a class="link" href="mailto:alex@midnightdev.dev?subject=Evil%20Twin%20workflow">Email it to us</a> — if a person does it in a browser on a Mac, it's a candidate.</p>
       </div>
     </details>
+  </div>
+</section>
+
+<section id="cases">
+  <div class="wrap">
+    <h2>Three example cases.</h2>
+    <p class="sub">Time back and money back, modelled from the published prices we read on 2026-12-31. Example cases — not customer results. Your 30-day pilot gives you your own scoreboard.</p>
+    <div class="cases">
+      <article class="case">
+        <div class="case__top"><span class="case__tag">Dental insurance verification</span><span class="case__ex">Example</span></div>
+        <div class="case__nums">
+          <p><span class="case__n">~25 h</span><small>back a week</small></p>
+          <p><span class="case__n">~$2,800</span><small>saved a month</small></p>
+        </div>
+        <dl class="case__dl">
+          <div><dt>Time</dt><dd>125 checks a week × 15 min = 31 h before → ~6 h with Evil Twin</dd></div>
+          <div><dt>Cost</dt><dd>$3,616/mo in-house (125 h at $28.93 loaded) → $795/mo Studio</dd></div>
+        </dl>
+        <a class="link" href="./vertical-dental.html">See the dental case →</a>
+      </article>
+      <article class="case">
+        <div class="case__top"><span class="case__tag">Freight carrier onboarding</span><span class="case__ex">Example</span></div>
+        <div class="case__nums">
+          <p><span class="case__n">~20 h</span><small>back a month</small></p>
+          <p><span class="case__n">$260–$740</span><small>off a VA a month</small></p>
+        </div>
+        <dl class="case__dl">
+          <div><dt>Time</dt><dd>100 carrier packets a month × 15 min = 25 h before → ~5 h with Evil Twin</dd></div>
+          <div><dt>Cost</dt><dd>$960–$1,440/mo freight VA → $700/mo Studio founding</dd></div>
+        </dl>
+        <a class="link" href="./vertical-freight.html">See the freight case →</a>
+      </article>
+      <article class="case">
+        <div class="case__top"><span class="case__tag">County tax &amp; recorder pulls</span><span class="case__ex">Example</span></div>
+        <div class="case__nums">
+          <p><span class="case__n">40–160 h</span><small>back a month</small></p>
+          <p><span class="case__n">$600</span><small>a month, flat</small></p>
+        </div>
+        <dl class="case__dl">
+          <div><dt>Time</dt><dd>40–160 h/mo in county tabs → weekly pulls run on your Mac</dd></div>
+          <div><dt>Cost</dt><dd>$160–$960/mo offshore VA (or your own evenings) → $600/mo Studio founding</dd></div>
+        </dl>
+        <a class="link" href="./vertical-county.html">See the county case →</a>
+      </article>
+    </div>
+    <p class="small muted">Inputs: a 3-dentist practice at ~500 checks a month, 100 carrier packets a month, and 40–160 hours of county pulls a month. Every price and time anchor is sourced on the vertical page. County deed fees are passed through at cost.</p>
   </div>
 </section>
 

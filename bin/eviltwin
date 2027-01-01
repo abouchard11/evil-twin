@@ -1419,7 +1419,8 @@ def _report_asset(name: str) -> Path:
 
 
 def render_report(metrics: dict, client: str | None = None, title: str | None = None,
-                  generated: datetime | None = None, og_image: str | None = None) -> str:
+                  generated: datetime | None = None, og_image: str | None = None,
+                  example: bool = False) -> str:
     """One self-contained Armature page: CSS, JS, favicon inlined; fonts + OG image by URL."""
     esc = lambda value: html.escape(str(value), quote=True)
     m = metrics
@@ -1439,6 +1440,10 @@ def render_report(metrics: dict, client: str | None = None, title: str | None = 
         badge = f"Internal · {_period_label(m)}"
         description = "Evil Twin Studio scoreboard — run history and time savings estimates."
         og_title = doc_title
+
+    if example:
+        badge = f"Example · sample runs · {_period_label(m)}"
+        lead = "Example data — sample runs for a fictional practice, not a customer result. " + lead
 
     manual = m["manual_minutes"]
     checks_per_day = f"{m['checks_per_day']:.1f}"
@@ -1740,7 +1745,9 @@ def cmd_report(args) -> int:
     client = None
     if args.client is not None:
         client = args.client.strip() or "Client"
-    document = render_report(metrics, client=client, title=args.title, og_image=getattr(args, "og_image", None))
+    document = render_report(metrics, client=client, title=args.title,
+                             og_image=getattr(args, "og_image", None),
+                             example=getattr(args, "example", False))
     out = Path(args.out).expanduser()
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(document)
@@ -1987,6 +1994,8 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument("--days", type=int, default=7, help="days in the bar chart and runs/day average (default: 7)")
     rp.add_argument("--manual-minutes", type=float, default=6.0,
                     help="assumed manual minutes per successful eligible run (default: 6)")
+    rp.add_argument("--example", action="store_true",
+                    help="label this scoreboard as example data (sample runs, not a customer result)")
     rp.add_argument("--title", help="override the page title")
     rp.add_argument("--og-image", help="absolute URL for the social preview image (og:image / twitter:image)")
     rp.set_defaults(func=cmd_report)

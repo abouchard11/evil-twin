@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Evil Twin Studio — Scoreboard for Smile Dental Studio</title>
   <meta name="generator" content="eviltwin report">
-  <meta name="description" content="Evil Twin Studio scoreboard for Smile Dental Studio — checks per day, hours saved, error rate and a seven-day trend, from the run transcripts.">
+  <meta name="description" content="Evil Twin Studio scoreboard for Smile Dental Studio — run history and time savings estimates.">
   <meta name="theme-color" content="#0A0A0B">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20128%20128%22%20width%3D%22128%22%20height%3D%22128%22%20role%3D%22img%22%20aria-label%3D%22Evil%20Twin%22%3E%0A%20%20%3Crect%20width%3D%22128%22%20height%3D%22128%22%20rx%3D%2228%22%20fill%3D%22%230B1220%22%2F%3E%0A%20%20%3Cg%20transform%3D%22translate%2824%2C20%29%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22M14%206%20L14%2086%20L34%2066%20L48%2096%20L62%2090%20L48%2060%20L74%2060%20Z%22%20fill%3D%22none%22%20stroke%3D%22%23B8C7E0%22%20stroke-width%3D%227%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%20%20%3Cg%20transform%3D%22translate%288%2C2%29%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22M14%206%20L14%2086%20L34%2066%20L48%2096%20L62%2090%20L48%2060%20L74%2060%20Z%22%20fill%3D%22%234F8CFF%22%20stroke%3D%22%23EAF2FF%22%20stroke-width%3D%226%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E">
   <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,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">
@@ -13,14 +13,14 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Evil Twin Studio">
   <meta property="og:title" content="Evil Twin Studio — Scoreboard for Smile Dental Studio">
-  <meta property="og:description" content="Evil Twin Studio scoreboard for Smile Dental Studio — checks per day, hours saved, error rate and a seven-day trend, from the run transcripts.">
+  <meta property="og:description" content="Evil Twin Studio scoreboard for Smile Dental Studio — run history and time savings estimates.">
   <meta property="og:image" content="https://eviltwin.midnightdev.dev/report/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Evil Twin Studio scoreboard — checks per day, hours saved, error rate">
+  <meta property="og:image:alt" content="Evil Twin Studio scoreboard">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Evil Twin Studio — Scoreboard for Smile Dental Studio">
-  <meta name="twitter:description" content="Evil Twin Studio scoreboard for Smile Dental Studio — checks per day, hours saved, error rate and a seven-day trend, from the run transcripts.">
+  <meta name="twitter:description" content="Evil Twin Studio scoreboard for Smile Dental Studio — run history and time savings estimates.">
   <meta name="twitter:image" content="https://eviltwin.midnightdev.dev/report/og.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3841,7 +3841,7 @@ html:not(.js) [data-split] .word__in {
         </a>
         <nav class="nav__links" aria-label="Sections">
           <a class="nav__link" href="#week">7-day</a>
-          <a class="nav__link" href="#before-after">Before / after</a>
+          <a class="nav__link" href="#before-after">Time estimate</a>
           <a class="nav__link" href="#recipes">Workflows</a>
           <a class="nav__link" href="#runs">Runs</a>
         </nav>
@@ -3861,18 +3861,18 @@ html:not(.js) [data-split] .word__in {
         <div class="section__head">
           <p class="eyebrow">Evil Twin Studio · Client scoreboard</p>
           <h1 class="headline">Prepared for <em>Smile Dental Studio</em>.</h1>
-          <p class="lead">Every check Evil Twin ran for you, counted straight from its run transcripts: how much it did, how much time it gave back, and where it slipped.</p>
-          <span class="badge badge--accent" style="align-self:flex-start"><span class="badge__dot badge__dot--pulse"></span>Studio pilot · Dec 25 – Dec 31, 2026</span>
+          <p class="lead">Example data — sample runs for a fictional practice, not a customer result. Run transcripts show which recipe steps succeeded. Task outcomes need separate verification.</p>
+          <span class="badge badge--accent" style="align-self:flex-start"><span class="badge__dot badge__dot--pulse"></span>Example · sample runs · Dec 25 – Dec 31, 2026</span>
         </div>
 
         <div class="stats">
           <div class="stat">
-            <p class="stat__value tabular" data-count="3.0" data-decimals="1">3.0</p>
-            <p class="stat__label">Checks per day · 7-day average</p>
+            <p class="stat__value tabular" data-count="2.6" data-decimals="1">2.6</p>
+            <p class="stat__label">Runs per day · 7-day average</p>
           </div>
           <div class="stat">
-            <p class="stat__value tabular" data-count="1.7" data-decimals="1" data-suffix=" h">1.7 h</p>
-            <p class="stat__label">Hours saved · 1.9 h manual − 0.2 h machine</p>
+            <p class="stat__value tabular">4.5 h</p>
+            <p class="stat__label">Estimated time savings</p>
           </div>
           <div class="stat">
             <p class="stat__value tabular" data-count="9.5" data-decimals="1" data-suffix="%">9.5%</p>
@@ -3880,7 +3880,7 @@ html:not(.js) [data-split] .word__in {
           </div>
           <div class="stat">
             <p class="stat__value tabular" data-count="21">21</p>
-            <p class="stat__label">Checks automated · every run kept on record</p>
+            <p class="stat__label">Workflow runs recorded</p>
           </div>
         </div>
       </div>
@@ -3890,15 +3890,15 @@ html:not(.js) [data-split] .word__in {
       <div class="container">
         <div class="section__head">
           <p class="eyebrow">01 — Last 7 days</p>
-          <h2 class="headline">Checks <em>per day</em>.</h2>
-          <p class="lead">21 checks in the last 7 days (19 passed, 2 failed) — 1.7 h saved this week.</p>
+          <h2 class="headline">Runs <em>per day</em>.</h2>
+          <p class="lead">18 runs in the last 7 days (16 succeeded, 2 failed) · 3.8 h estimated savings.</p>
         </div>
         <div class="card" data-reveal>
-          <div class="weekchart" role="img" aria-label="Checks per day over the last 7 days">
-            <div class="day"><span class="day__count">3</span><div class="day__track" title="3 checks · 3 ok · 0 failed"><span class="day__bar" style="height:75.0%"></span></div><span class="day__label">Fri</span><span class="day__date">25 Dec</span></div><div class="day"><span class="day__count">4</span><div class="day__track" title="4 checks · 3 ok · 1 failed"><span class="day__bar" style="height:75.0%"></span><span class="day__bar day__bar--failed" style="height:25.0%"></span></div><span class="day__label">Sat</span><span class="day__date">26 Dec</span></div><div class="day"><span class="day__count">0</span><div class="day__track" title="0 checks · 0 ok · 0 failed"><span class="day__bar day__bar--empty" style="height:2px"></span></div><span class="day__label">Sun</span><span class="day__date">27 Dec</span></div><div class="day"><span class="day__count">4</span><div class="day__track" title="4 checks · 4 ok · 0 failed"><span class="day__bar" style="height:100.0%"></span></div><span class="day__label">Mon</span><span class="day__date">28 Dec</span></div><div class="day"><span class="day__count">3</span><div class="day__track" title="3 checks · 3 ok · 0 failed"><span class="day__bar" style="height:75.0%"></span></div><span class="day__label">Tue</span><span class="day__date">29 Dec</span></div><div class="day"><span class="day__count">4</span><div class="day__track" title="4 checks · 3 ok · 1 failed"><span class="day__bar" style="height:75.0%"></span><span class="day__bar day__bar--failed" style="height:25.0%"></span></div><span class="day__label">Wed</span><span class="day__date">30 Dec</span></div><div class="day"><span class="day__count">3</span><div class="day__track" title="3 checks · 3 ok · 0 failed"><span class="day__bar" style="height:75.0%"></span></div><span class="day__label">Thu</span><span class="day__date">31 Dec</span></div>
+          <div class="weekchart" role="img" aria-label="Runs per day over the last 7 days">
+            <div class="day"><span class="day__count">4</span><div class="day__track" title="4 runs · 3 succeeded · 1 failed"><span class="day__bar" style="height:75.0%"></span><span class="day__bar day__bar--failed" style="height:25.0%"></span></div><span class="day__label">Sat</span><span class="day__date">26 Dec</span></div><div class="day"><span class="day__count">0</span><div class="day__track" title="0 runs · 0 succeeded · 0 failed"><span class="day__bar day__bar--empty" style="height:2px"></span></div><span class="day__label">Sun</span><span class="day__date">27 Dec</span></div><div class="day"><span class="day__count">4</span><div class="day__track" title="4 runs · 4 succeeded · 0 failed"><span class="day__bar" style="height:100.0%"></span></div><span class="day__label">Mon</span><span class="day__date">28 Dec</span></div><div class="day"><span class="day__count">3</span><div class="day__track" title="3 runs · 3 succeeded · 0 failed"><span class="day__bar" style="height:75.0%"></span></div><span class="day__label">Tue</span><span class="day__date">29 Dec</span></div><div class="day"><span class="day__count">4</span><div class="day__track" title="4 runs · 3 succeeded · 1 failed"><span class="day__bar" style="height:75.0%"></span><span class="day__bar day__bar--failed" style="height:25.0%"></span></div><span class="day__label">Wed</span><span class="day__date">30 Dec</span></div><div class="day"><span class="day__count">3</span><div class="day__track" title="3 runs · 3 succeeded · 0 failed"><span class="day__bar" style="height:75.0%"></span></div><span class="day__label">Thu</span><span class="day__date">31 Dec</span></div><div class="day"><span class="day__count">0</span><div class="day__track" title="0 runs · 0 succeeded · 0 failed"><span class="day__bar day__bar--empty" style="height:2px"></span></div><span class="day__label">Fri</span><span class="day__date">1 Jan</span></div>
           </div>
           <div class="legend">
-            <span><i></i>Passed</span>
+            <span><i></i>Succeeded</span>
             <span><i class="bad"></i>Failed</span>
             <span class="mono">peak 4 / day</span>
           </div>
@@ -3909,29 +3909,9 @@ html:not(.js) [data-split] .word__in {
     <section class="section" id="before-after">
       <div class="container">
         <div class="section__head">
-          <p class="eyebrow">02 — Before / after</p>
-          <h2 class="headline">Same checks, <em>less desk time</em>.</h2>
-          <p class="lead">Before is what the work costs by hand at 6 minutes a check. After is the measured machine time from the transcripts — the pointer stays free for whoever is at the Mac.</p>
-        </div>
-        <div class="bento" data-stagger>
-          <article class="card bento__item" data-reveal>
-            <p class="card__meta">Before · manual</p>
-            <p class="stat__value tabular" style="font-size:var(--text-4xl);margin-block:var(--sp-3)">1.9 h</p>
-            <p class="card__text">19 of 21 checks passed × 6 min — someone doing each check by hand.</p>
-            <p class="card__meta">21 checks in the period</p>
-          </article>
-          <article class="card bento__item" data-reveal>
-            <p class="card__meta">After · Evil Twin</p>
-            <p class="stat__value tabular" style="font-size:var(--text-4xl);margin-block:var(--sp-3)">0.2 h</p>
-            <p class="card__text">Machine time across 21 runs · 40s average per check · 2 failed.</p>
-            <p class="card__meta">background input · pointer untouched</p>
-          </article>
-          <article class="card bento__item" data-reveal>
-            <p class="card__meta">Hours back</p>
-            <p class="stat__value tabular accent-text" style="font-size:var(--text-4xl);margin-block:var(--sp-3)">1.7 h</p>
-            <p class="card__text">Saved over the period · 1.7 h over the last 7 days · error rate 9.5%.</p>
-            <p class="card__meta">human time back</p>
-          </article>
+          <p class="eyebrow">02 — Time estimate</p>
+          <h2 class="headline">Estimated <em>time savings</em>.</h2>
+          <p class="lead">19 successful runs × 15 minutes gives an assumed manual baseline of 4.8 h. The 21 eligible runs, including failures, logged 0.2 h of runtime. Guided templates are excluded.</p>
         </div>
       </div>
     </section>
@@ -3941,9 +3921,9 @@ html:not(.js) [data-split] .word__in {
         <div class="section__head">
           <p class="eyebrow">03 — By workflow</p>
           <h2 class="headline">Every recipe <em>on the board</em>.</h2>
-          <p class="lead">Each row is one recipe from the transcripts, with its own pass rate and measured run time.</p>
+          <p class="lead">Each row is one recipe from the transcripts, with its own run success rate and measured runtime.</p>
         </div>
-        <div class="table-wrap"><table class="table"><thead><tr><th>Workflow</th><th class="num">Runs</th><th class="num">Passed</th><th class="num">Error rate</th><th class="num">Avg run</th><th class="num">Hours saved</th></tr></thead><tbody><tr><td>Verify dental insurance eligibility<br><span class="mono muted">dental-insurance</span></td><td class="tabular num">9</td><td class="tabular num">8 / 9</td><td class="tabular num">11.1%</td><td class="tabular num">41s</td><td class="tabular num">0.7 h</td></tr><tr><td>Pull county deed records<br><span class="mono muted">county-records</span></td><td class="tabular num">6</td><td class="tabular num">6 / 6</td><td class="tabular num">0.0%</td><td class="tabular num">24s</td><td class="tabular num">0.6 h</td></tr><tr><td>Carrier onboarding packet<br><span class="mono muted">freight-onboard</span></td><td class="tabular num">6</td><td class="tabular num">5 / 6</td><td class="tabular num">16.7%</td><td class="tabular num">54s</td><td class="tabular num">0.4 h</td></tr></tbody></table></div>
+        <div class="table-wrap"><table class="table"><thead><tr><th>Workflow</th><th class="num">Runs</th><th class="num">Successful runs</th><th class="num">Error rate</th><th class="num">Avg run</th><th class="num">Estimated savings</th></tr></thead><tbody><tr><td>Verify dental insurance eligibility<br><span class="mono muted">dental-insurance</span></td><td class="tabular num">9</td><td class="tabular num">8 / 9</td><td class="tabular num">11.1%</td><td class="tabular num">41s</td><td class="tabular num">1.9 h</td></tr><tr><td>Pull county deed records<br><span class="mono muted">county-records</span></td><td class="tabular num">6</td><td class="tabular num">6 / 6</td><td class="tabular num">0.0%</td><td class="tabular num">24s</td><td class="tabular num">1.5 h</td></tr><tr><td>Carrier onboarding packet<br><span class="mono muted">freight-onboard</span></td><td class="tabular num">6</td><td class="tabular num">5 / 6</td><td class="tabular num">16.7%</td><td class="tabular num">54s</td><td class="tabular num">1.2 h</td></tr></tbody></table></div>
       </div>
     </section>
 
@@ -3954,7 +3934,7 @@ html:not(.js) [data-split] .word__in {
           <h2 class="headline">Receipts, <em>step by step</em>.</h2>
           <p class="lead">The latest 21 runs, newest first — the same transcripts the numbers above are computed from.</p>
         </div>
-        <div class="table-wrap"><table class="table"><thead><tr><th>Started</th><th>Workflow</th><th>Result</th><th class="num">Steps</th><th class="num">Duration</th></tr></thead><tbody><tr><td class="mono tabular">Dec 31 · 12:15</td><td>Carrier onboarding packet</td><td><span class="badge badge--accent"><span class="badge__dot"></span>passed</span></td><td class="tabular num">9 / 9</td><td class="tabular num">54s</td></tr><tr><td class="mono tabular">Dec 31 · 10:15</td><td>Pull county deed records</td><td><span class="badge badge--accent"><span class="badge__dot"></span>passed</span></td><td class="tabular num">9 / 9</td><td class="tabular num">22s</td></tr><tr><td class="mono tabular">Dec 31 · 08:15</td><td>Verify dental insurance eligibility</td><td><span class="badge badge--accent"><span class="badge__dot"></span>passed</span></td><td class="tabular num">9 / 9</td><td class="tabular num">38s</td></tr><tr><td class="mono tabular">Dec 30 · 14:15</td><td>Carrier onboarding packet</td><td><span class="badge">failed</span></td><td class="tabular num">8 / 9</td><td class="tabular num">48s</td></tr><tr><td class="mono tabular">Dec 30 · 12:15</td><td>Pull county deed records</td><td><span class="badge badge--accent"><span class="badge__dot"></span>passed</span></td><td class="tabular num">9 / 9</td><td class="tabular num">25s</td></tr><tr><td class="mono tabular">Dec 30 · 10:15</td><td>Verify dental insurance eligibility</td><td><span class="badge badge--accent"><span class="badge__dot"></span>passed</span></td><td class="tabular num">9 / 9</td><td class="tabular num">36s</td></tr><tr><td class="mono tabular">Dec 30 · 08:15</td><td>Verify dental insurance eligibility</td><td><span class="badge badge--accent"><span class="badge__dot"></span>passed</span></td><td class="tabular num">9 / 9</td><td class="tabular num">41s</td></tr><tr><td class="mono tabular">Dec 29 · 12:15</td><td>Carrier onboarding packet</td><td><span class="badge badge--accent"><span class="badge__dot"></span>passed</span></td><td class="tabular num">9 / 9</td><td class="tabular num">59s</td></tr><tr><td class="mono tabular">Dec 29 · 10:15</td><td>Pull county deed records</td><td><span class="badge badge--accent"><span class="badge__dot"></span>passed</span></td><td class="tabular num">9 / 9</td><td class="tabular num">21s</td></tr><tr><td class="mono tabular">Dec 29 · 08:15</td><td>Verify dental insurance eligibility</td><td><span class="badge badge--accent"><span class="badge__dot"></span>passed</span></td><td class="tabular num">9 / 9</td><td class="tabular num">44s</td></tr><tr><td class="mono tabular">Dec 28 · 14:15</td><td>Carrier onboarding packet</td><td><span class="badge badge--accent"><span class="badge__dot"></span>passed</span></td><td class="tabular num">9 / 9</td><td class="tabular num">57s</td></tr><tr><td class="mono tabular">Dec 28 · 12:15</td><td>Pull county deed records</td><td><span class="badge badge--accent"><span class="badge__dot"></span>passed</span></td><td class="tabular num">9 / 9</td><td class="tabular num">24s</td></tr><tr><td class="mono tabular">Dec 28 · 10:15</td><td>Verify dental insurance eligibility</td><td><span class="badge badge--accent"><span class="badge__dot"></span>passed</span></td><td class="tabular num">9 / 9</td><td class="tabular num">42s</td></tr><tr><td class="mono tabular">Dec 28 · 08:15</td><td>Verify dental insurance eligibility</td><td><span class="badge badge--accent"><span class="badge__dot"></span>passed</span></td><td class="tabular num">9 / 9</td><td class="tabular num">39s</td></tr><tr><td class="mono tabular">Dec 26 · 14:15</td><td>Carrier onboarding packet</td><td><span class="badge badge--accent"><span class="badge__dot"></span>passed</span></td><td class="tabular num">9 / 9</td><td class="tabular num">51s</td></tr><tr><td class="mono tabular">Dec 26 · 12:15</td><td>Pull county deed records</td><td><span class="badge badge--accent"><span class="badge__dot"></span>passed</span></td><td class="tabular num">9 / 9</td><td class="tabular num">23s</td></tr><tr><td class="mono tabular">Dec 26 · 10:15</td><td>Verify dental insurance eligibility</td><td><span class="badge badge--accent"><span class="badge__dot"></span>passed</span></td><td class="tabular num">9 / 9</td><td class="tabular num">40s</td></tr><tr><td class="mono tabular">Dec 26 · 08:15</td><td>Verify dental insurance eligibility</td><td><span class="badge">failed</span></td><td class="tabular num">8 / 9</td><td class="tabular num">52s</td></tr><tr><td class="mono tabular">Dec 25 · 12:15</td><td>Carrier onboarding packet</td><td><span class="badge badge--accent"><span class="badge__dot"></span>passed</span></td><td class="tabular num">9 / 9</td><td class="tabular num">56s</td></tr><tr><td class="mono tabular">Dec 25 · 10:15</td><td>Pull county deed records</td><td><span class="badge badge--accent"><span class="badge__dot"></span>passed</span></td><td class="tabular num">9 / 9</td><td class="tabular num">26s</td></tr><tr><td class="mono tabular">Dec 25 · 08:15</td><td>Verify dental insurance eligibility</td><td><span class="badge badge--accent"><span class="badge__dot"></span>passed</span></td><td class="tabular num">9 / 9</td><td class="tabular num">37s</td></tr></tbody></table></div>
+        <div class="table-wrap"><table class="table"><thead><tr><th>Started</th><th>Workflow</th><th>Run status</th><th class="num">Steps</th><th class="num">Duration</th></tr></thead><tbody><tr><td class="mono tabular">Dec 31 · 12:15</td><td>Carrier onboarding packet</td><td><span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span></td><td class="tabular num">9 / 9</td><td class="tabular num">54s</td></tr><tr><td class="mono tabular">Dec 31 · 10:15</td><td>Pull county deed records</td><td><span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span></td><td class="tabular num">9 / 9</td><td class="tabular num">22s</td></tr><tr><td class="mono tabular">Dec 31 · 08:15</td><td>Verify dental insurance eligibility</td><td><span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span></td><td class="tabular num">9 / 9</td><td class="tabular num">38s</td></tr><tr><td class="mono tabular">Dec 30 · 14:15</td><td>Carrier onboarding packet</td><td><span class="badge">failed</span></td><td class="tabular num">8 / 9</td><td class="tabular num">48s</td></tr><tr><td class="mono tabular">Dec 30 · 12:15</td><td>Pull county deed records</td><td><span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span></td><td class="tabular num">9 / 9</td><td class="tabular num">25s</td></tr><tr><td class="mono tabular">Dec 30 · 10:15</td><td>Verify dental insurance eligibility</td><td><span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span></td><td class="tabular num">9 / 9</td><td class="tabular num">36s</td></tr><tr><td class="mono tabular">Dec 30 · 08:15</td><td>Verify dental insurance eligibility</td><td><span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span></td><td class="tabular num">9 / 9</td><td class="tabular num">41s</td></tr><tr><td class="mono tabular">Dec 29 · 12:15</td><td>Carrier onboarding packet</td><td><span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span></td><td class="tabular num">9 / 9</td><td class="tabular num">59s</td></tr><tr><td class="mono tabular">Dec 29 · 10:15</td><td>Pull county deed records</td><td><span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span></td><td class="tabular num">9 / 9</td><td class="tabular num">21s</td></tr><tr><td class="mono tabular">Dec 29 · 08:15</td><td>Verify dental insurance eligibility</td><td><span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span></td><td class="tabular num">9 / 9</td><td class="tabular num">44s</td></tr><tr><td class="mono tabular">Dec 28 · 14:15</td><td>Carrier onboarding packet</td><td><span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span></td><td class="tabular num">9 / 9</td><td class="tabular num">57s</td></tr><tr><td class="mono tabular">Dec 28 · 12:15</td><td>Pull county deed records</td><td><span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span></td><td class="tabular num">9 / 9</td><td class="tabular num">24s</td></tr><tr><td class="mono tabular">Dec 28 · 10:15</td><td>Verify dental insurance eligibility</td><td><span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span></td><td class="tabular num">9 / 9</td><td class="tabular num">42s</td></tr><tr><td class="mono tabular">Dec 28 · 08:15</td><td>Verify dental insurance eligibility</td><td><span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span></td><td class="tabular num">9 / 9</td><td class="tabular num">39s</td></tr><tr><td class="mono tabular">Dec 26 · 14:15</td><td>Carrier onboarding packet</td><td><span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span></td><td class="tabular num">9 / 9</td><td class="tabular num">51s</td></tr><tr><td class="mono tabular">Dec 26 · 12:15</td><td>Pull county deed records</td><td><span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span></td><td class="tabular num">9 / 9</td><td class="tabular num">23s</td></tr><tr><td class="mono tabular">Dec 26 · 10:15</td><td>Verify dental insurance eligibility</td><td><span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span></td><td class="tabular num">9 / 9</td><td class="tabular num">40s</td></tr><tr><td class="mono tabular">Dec 26 · 08:15</td><td>Verify dental insurance eligibility</td><td><span class="badge">failed</span></td><td class="tabular num">8 / 9</td><td class="tabular num">52s</td></tr><tr><td class="mono tabular">Dec 25 · 12:15</td><td>Carrier onboarding packet</td><td><span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span></td><td class="tabular num">9 / 9</td><td class="tabular num">56s</td></tr><tr><td class="mono tabular">Dec 25 · 10:15</td><td>Pull county deed records</td><td><span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span></td><td class="tabular num">9 / 9</td><td class="tabular num">26s</td></tr><tr><td class="mono tabular">Dec 25 · 08:15</td><td>Verify dental insurance eligibility</td><td><span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span></td><td class="tabular num">9 / 9</td><td class="tabular num">37s</td></tr></tbody></table></div>
       </div>
     </section>
 
@@ -3963,7 +3943,7 @@ html:not(.js) [data-split] .word__in {
         <div class="cta-band">
           <p class="eyebrow">Pilot review</p>
           <h2 class="headline">Built from <em>receipts</em>.</h2>
-          <p class="lead cta-band__lead">Keep this page with the pilot review. Every number above comes from a transcript, so it can be re-run at any time.</p>
+          <p class="lead cta-band__lead">Keep this page with the pilot review. Run figures come from transcripts, and the time estimate uses the manual baseline shown above.</p>
         </div>
       </div>
     </section>
@@ -3972,7 +3952,7 @@ html:not(.js) [data-split] .word__in {
   <footer class="site-footer">
     <div class="container">
       <div class="footer__bottom">
-        <span>Evil Twin Studio · generated Dec 31, 2026 · 19:43</span>
+        <span>Evil Twin Studio · generated Jan 1, 2027 · 10:01</span>
         <span class="mono">Styled with <a href="https://armature.midnightdev.dev">Armature</a> · MIT</span>
       </div>
     </div>
