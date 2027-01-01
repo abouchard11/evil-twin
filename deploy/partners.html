@@ -209,13 +209,20 @@
             <input class="input" id="dash-link" readonly aria-label="Your partner link">
             <button class="btn btn--primary btn--sm" type="button" id="dash-copy">Copy link</button>
           </div>
+          <p class="card__text" id="payout-status-text" style="margin-top:var(--sp-2)">Connect a Stripe Express account and your commissions land in your bank around the 10th each month (once your balance is $20+). Stripe handles the tax paperwork for you.</p>
+          <p id="payout-note" class="ok-msg" hidden></p>
+          <div class="hero__actions" style="justify-content:flex-start;margin-top:var(--sp-4)">
+            <button class="btn btn--primary" type="button" id="stripe-connect-btn">Connect Stripe payouts</button>
+            <button class="btn btn--secondary" type="button" id="stripe-dash-btn" hidden>Open Stripe dashboard</button>
+          </div>
+          <p id="payout-err" class="err-msg" hidden></p>
           <form class="form" id="payout-form" style="margin-top:var(--sp-4);gap:var(--sp-3)">
             <div class="field">
-              <label class="label" for="payout-email">Payout email (PayPal or Stripe — we'll ask if you prefer bank)</label>
+              <label class="label" for="payout-email">Prefer PayPal? Leave your PayPal email and we'll pay that way</label>
               <input class="input" id="payout-email" type="email" placeholder="you@example.com">
             </div>
             <div class="hero__actions" style="justify-content:flex-start">
-              <button class="btn btn--secondary btn--sm" type="submit">Save payout email</button>
+              <button class="btn btn--ghost btn--sm" type="submit">Save payout email</button>
             </div>
             <p id="payout-msg" class="ok-msg" hidden></p>
           </form>
@@ -304,7 +311,7 @@
           </details>
           <details class="faq__item">
             <summary class="faq__q">Getting paid<span class="faq__icon" aria-hidden="true"></span></summary>
-            <div class="faq__a"><p>Monthly, around the 10th, for the previous month's paid invoices, once your balance is $20 or more (smaller balances roll over). PayPal, Stripe or bank transfer — put your payout email in your dashboard and we'll confirm the rest. You're responsible for your own taxes; we'll send a simple statement.</p></div>
+            <div class="faq__a"><p><strong>Via Stripe (recommended):</strong> connect a Stripe Express account from your dashboard — your unpaid balance is transferred to your bank around the 10th each month once it reaches $20 (Stripe handles the paperwork; you can open your Stripe dashboard from here). <strong>Or PayPal:</strong> leave a PayPal email and we'll pay it manually on the same schedule. Smaller balances roll over. You're responsible for your own taxes; we'll send a simple statement.</p></div>
           </details>
           <details class="faq__item">
             <summary class="faq__q">What's expected of me?<span class="faq__icon" aria-hidden="true"></span></summary>
@@ -457,7 +464,42 @@
       return '<tr><td class="mono tabular">' + esc(String(c.created_at).slice(0, 10)) + '</td><td>' + esc(c.description || c.kind) + '</td><td class="mono tabular">' + money(c.amount_cents) + '</td><td class="mono tabular">' + money(c.commission_cents) + '</td><td>' + esc(c.payout_status || 'pending') + '</td></tr>';
     }).join('');
     $('comm-body').innerHTML = rows || '<tr><td colspan="5" class="muted">No commissions yet — your link is live, so share it and they\'ll show up here.</td></tr>';
+
+    // Stripe Connect payout state.
+    var po = d.payouts || {};
+    var stText = $('payout-status-text'), cbtn = $('stripe-connect-btn'), dbtn = $('stripe-dash-btn'), note = $('payout-note');
+    $('payout-err').hidden = true;
+    if (!po.connected) {
+      stText.textContent = 'Connect a Stripe Express account and your commissions land in your bank around the 10th each month (once your balance is $20+). Stripe handles the tax paperwork for you.';
+      cbtn.hidden = false; cbtn.textContent = 'Connect Stripe payouts'; dbtn.hidden = true;
+      note.hidden = true;
+    } else if (!po.payouts_enabled) {
+      stText.textContent = po.details_submitted
+        ? 'Stripe has your details — payouts will switch on as soon as Stripe finishes its checks (usually minutes).'
+        : 'Your Stripe account is created — finish Stripe\'s quick onboarding (ID + bank details) to unlock payouts.';
+      cbtn.hidden = false; cbtn.textContent = po.details_submitted ? 'Update Stripe details' : 'Finish Stripe onboarding';
+      dbtn.hidden = !po.details_submitted;
+      note.hidden = false; note.textContent = 'Stripe account connected — not yet paying out.';
+    } else {
+      stText.textContent = 'Payouts are enabled. Your unpaid commissions are sent to your bank around the 10th each month once your balance is $20+.';
+      cbtn.hidden = true; dbtn.hidden = false;
+      note.hidden = false; note.textContent = 'Stripe payouts enabled ✓';
+    }
+    if (params.get('payouts') === 'return' && po.connected) { note.hidden = false; note.textContent = 'Welcome back from Stripe — ' + note.textContent; }
   }
+
+  function payoutsAction(action) {
+    var err = $('payout-err');
+    err.hidden = true;
+    var btn = action === 'connect' ? $('stripe-connect-btn') : $('stripe-dash-btn');
+    var label = btn.textContent; btn.disabled = true; btn.textContent = 'Opening Stripe…';
+    fetch(API_BASE + '/v1/partners/payouts', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify({ code: code, action: action }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d; }); })
+      .then(function (d) { if (d && d.url) location.href = d.url; else throw new Error('no redirect from payout service'); })
+      .catch(function (e) { err.hidden = false; err.textContent = String(e && e.message || e); btn.disabled = false; btn.textContent = label; });
+  }
+  $('stripe-connect-btn').addEventListener('click', function () { payoutsAction('connect'); });
+  $('stripe-dash-btn').addEventListener('click', function () { payoutsAction('dashboard'); });
 
   $('copy-link').addEventListener('click', function () { copyText($('my-link').value, 'Link copied'); });
   $('dash-copy').addEventListener('click', function () { copyText($('dash-link').value, 'Link copied'); });

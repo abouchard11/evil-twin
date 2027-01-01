@@ -1,0 +1,9 @@
+{
+  "name": "evil-twin-ops",
+  "private": true,
+  "type": "module",
+  "description": "Ops scripts (partner commissions). The product lives in bin/, demo/, stack/, deploy/.",
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.2"
+  }
+}

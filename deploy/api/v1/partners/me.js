@@ -1,6 +1,7 @@
 import { db } from '../../../lib/db.js';
 import { cors, parseBody, send, siteUrl } from '../../../lib/http.js';
 import { cleanCode, emailOk, getPartner } from '../../../lib/partners.js';
+import { stripe } from '../../../lib/stripe.js';
 
 export default async function handler(req, res) {
   cors(res);
@@ -42,6 +43,22 @@ export default async function handler(req, res) {
       order by created_at desc limit 25`;
     const studio = await sql`select count(*)::int as n from studio_referrals where partner_code = ${p.code}`;
 
+    let payouts = { connected: false, details_submitted: false, payouts_enabled: false };
+    if (p.stripe_account_id) {
+      try {
+        const acct = await stripe(`/accounts/${p.stripe_account_id}`);
+        payouts = {
+          connected: true,
+          details_submitted: !!acct.details_submitted,
+          payouts_enabled: !!acct.payouts_enabled,
+          charges_enabled: !!acct.charges_enabled,
+        };
+      } catch (err) {
+        console.error('stripe account status failed', err && err.message);
+        payouts = { connected: true, details_submitted: false, payouts_enabled: false };
+      }
+    }
+
     return send(res, 200, {
       partner: {
         code: p.code,
@@ -64,6 +81,7 @@ export default async function handler(req, res) {
         paid_cents: totals[0].paid,
       },
       commissions: recent,
+      payouts,
     });
   } catch (err) {
     console.error('partner me error', err && err.stack || err);
