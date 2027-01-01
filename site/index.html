@@ -145,6 +145,27 @@ pre{max-width:100%}
 .cmdwrap .cmd{flex:1;min-width:0;margin:0}
 .copy{border:1px solid var(--line);background:#111;color:var(--mut);border-radius:9px;padding:0 11px;font:11px var(--mono);cursor:pointer;white-space:nowrap;transition:color .15s,border-color .15s}
 .copy:hover{color:var(--fg);border-color:#3f3f3f}
+/* workflow picker */
+details.picker{margin-top:24px;padding:0;overflow:hidden}
+details.picker>summary{font-size:14.5px;padding:15px 17px;align-items:center}
+details.picker>summary strong{color:var(--fg);font-weight:600}
+details.picker[open]>summary{border-bottom:1px solid var(--line)}
+.picker__body{padding:15px 17px 17px}
+.picker__input,.picker__sel{width:100%;background:#090909;border:1px solid var(--line);border-radius:9px;color:var(--fg);font:13.5px var(--sans);outline:none}
+.picker__input{padding:10px 12px;margin-bottom:10px}
+.picker__input:focus,.picker__sel:focus{border-color:rgba(79,140,255,.65)}
+.picker__sel{padding:6px;border-radius:12px}
+.picker__sel option{padding:4px 6px}
+.picker__sel optgroup{color:var(--mut);font-size:11.5px;padding-top:8px}
+.picker__sel option:checked{background:rgba(79,140,255,.28);color:#fff}
+.picker__out{margin-top:12px;border:1px solid var(--line);background:#090909;border-radius:12px;padding:14px 16px}
+.picker__out .cat{color:var(--blue);font:11.5px var(--mono);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
+.picker__out h4{margin:0 0 4px;font-size:14.5px;font-weight:600}
+.picker__out p{margin:0;color:#b5b5b5;font-size:13.5px}
+.picker__out .where{color:var(--mut);font:12px var(--mono);margin-top:8px}
+.picker__out .cta{margin-top:12px;display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+.picker__out .cta a{color:var(--blue);font-size:13px}
+.picker__hint{color:var(--mut);font-size:12px;margin:12px 0 0}
 </style>
 </head>
 <body>
@@ -310,7 +331,7 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
         <div class="amt">$1,500<small> pilot</small></div>
         <p class="who">then $795/month for the first three locations ($900 after)</p>
         <ul>
-          <li>We put <strong>one workflow</strong> on a Mac mini at your front desk: dental insurance verification, freight onboarding, county record pulls</li>
+          <li>We put <strong>one workflow</strong> on a Mac mini at your front desk — pick from <a class="link" href="#workflows">231 portal jobs</a> (dental verification, freight onboarding, county pulls, or yours)</li>
           <li>30-day pilot: 100 real checks and a scoreboard (checks a day, hours saved, error rate)</li>
           <li>A person handles the exceptions; we maintain and fix the recipe</li>
           <li>It runs in your own logins, so no credentials leave your Mac</li>
@@ -323,7 +344,7 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
   </div>
 </section>
 
-<section>
+<section id="workflows">
   <div class="wrap">
     <h2>Where it earns its keep</h2>
     <p class="sub">Work that already costs a person 15–30 minutes per case, lives behind a per-seat login on a portal with no usable API, and repeats daily or weekly.</p>
@@ -338,6 +359,16 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
     </table>
     </div>
     <p class="small muted" style="margin-top:14px">Dental row: a 3-dentist practice doing ~500 verifications a month. Costs read live from vendor pages on 2026-12-31.</p>
+
+    <details class="picker" id="wfPicker">
+      <summary><span><strong><span id="wfCount">231</span> workflows</strong> the same agent runs on a Mac — pick yours</span></summary>
+      <div class="picker__body">
+        <input class="picker__input" id="wfFilter" type="search" placeholder="Filter: dental, COI, recorder, payroll, permit…" autocomplete="off" aria-label="Filter workflows">
+        <select class="picker__sel" id="wfSel" size="12" aria-label="Choose a workflow"></select>
+        <div class="picker__out" id="wfOut" hidden></div>
+        <p class="picker__hint">Don't see yours? <a class="link" href="mailto:alex@midnightdev.dev?subject=Evil%20Twin%20workflow">Email it to us</a> — if a person does it in a browser on a Mac, it's a candidate.</p>
+      </div>
+    </details>
   </div>
 </section>
 
@@ -450,6 +481,58 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
       links[i].href=u.toString();
     }catch(e){}
   }
+})();
+</script>
+<script src="./workflows.js"></script>
+<script>
+(function(){
+  var data = window.EVILTWIN_WORKFLOWS || [];
+  var sel = document.getElementById('wfSel'); if(!sel || !data.length) return;
+  var inp = document.getElementById('wfFilter'), out = document.getElementById('wfOut');
+  var countEl = document.getElementById('wfCount');
+  var total = data.reduce(function(n,g){ return n + g.w.length; }, 0);
+  if(countEl) countEl.textContent = total;
+
+  function render(q){
+    q = (q || '').trim().toLowerCase();
+    while(sel.firstChild) sel.removeChild(sel.firstChild);
+    var shown = 0;
+    data.forEach(function(g){
+      var og = null;
+      g.w.forEach(function(w, i){
+        var hay = (w[0] + ' ' + w[1] + ' ' + w[2] + ' ' + g.c).toLowerCase();
+        if(q && hay.indexOf(q) === -1) return;
+        if(!og){ og = document.createElement('optgroup'); og.label = g.c; }
+        var o = document.createElement('option');
+        o.value = g.c + '|' + i;
+        o.textContent = w[0];
+        o.dataset.cat = g.c; o.dataset.what = w[1]; o.dataset.where = w[2] || '';
+        og.appendChild(o); shown++;
+      });
+      if(og) sel.appendChild(og);
+    });
+    if(!shown){ sel.size = 3; out.hidden = true; return; }
+    sel.size = Math.min(shown, 12);
+    sel.selectedIndex = 0;
+    show();
+  }
+  function show(){
+    var o = sel.options[sel.selectedIndex]; if(!o){ out.hidden = true; return; }
+    out.hidden = false;
+    out.textContent = '';
+    var cat = document.createElement('div'); cat.className = 'cat'; cat.textContent = o.dataset.cat;
+    var h = document.createElement('h4'); h.textContent = o.textContent;
+    var p = document.createElement('p'); p.textContent = o.dataset.what;
+    var where = document.createElement('div'); where.className = 'where'; where.textContent = 'Typical portals: ' + o.dataset.where;
+    var cta = document.createElement('div'); cta.className = 'cta';
+    var a = document.createElement('a'); a.href = 'https://calendly.com/alex-midnightdev/30min'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Start a 30-day pilot on this →';
+    var m = document.createElement('a'); m.href = 'mailto:alex@midnightdev.dev?subject=' + encodeURIComponent('Evil Twin workflow: ' + o.textContent); m.textContent = 'Email it instead';
+    cta.appendChild(a); cta.appendChild(m);
+    out.appendChild(cat); out.appendChild(h); out.appendChild(p); out.appendChild(where); out.appendChild(cta);
+  }
+  sel.addEventListener('change', show);
+  inp.addEventListener('input', function(){ render(inp.value); });
+  render('');
 })();
 </script>
 </body>
