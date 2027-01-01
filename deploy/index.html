@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <link rel="canonical" href="https://eviltwin.midnightdev.dev/">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Evil Twin — your agent uses your Mac while you keep using it</title>
-<meta name="description" content="An open-source macOS agent that clicks, types and solves real reCAPTCHAs in the background — your pointer never moves. Free core, Pro license, done-for-you Studio.">
+<title>Evil Twin — Run Mac workflows from your phone</title>
+<meta name="description" content="Run saved Mac workflows from your phone and follow each step. Evil Twin clicks and types in the background while your pointer stays yours.">
 <meta name="theme-color" content="#000000">
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/brand/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="EvilTwin">
@@ -13,15 +13,15 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z' fill='%234F8CFF' stroke='%23EAF2FF' stroke-width='6' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Evil Twin">
-<meta property="og:title" content="Evil Twin — your agent uses your Mac while you keep using it">
-<meta property="og:description" content="Clicks, types and solves real reCAPTCHAs in the background. Your pointer never moves. MIT core, macOS.">
+<meta property="og:title" content="Evil Twin — Run Mac workflows from your phone">
+<meta property="og:description" content="Start saved workflows from your phone, follow the run log and check Mac screenshots. Open-source macOS core.">
 <meta property="og:url" content="https://eviltwin.midnightdev.dev/">
 <meta property="og:image" content="https://eviltwin.midnightdev.dev/assets/social-card.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Evil Twin — your agent uses your Mac while you keep using it">
-<meta name="twitter:description" content="Clicks, types and solves real reCAPTCHAs in the background. Your pointer never moves. MIT core, macOS.">
+<meta name="twitter:title" content="Evil Twin — Run Mac workflows from your phone">
+<meta name="twitter:description" content="Start saved workflows from your phone, follow the run log and check Mac screenshots. Open-source macOS core.">
 <meta name="twitter:image" content="https://eviltwin.midnightdev.dev/assets/social-card.png">
 <style>
 :root{
@@ -180,6 +180,34 @@ details.picker[open]>summary{border-bottom:1px solid var(--line)}
 .picker__out .cta{margin-top:12px;display:flex;flex-wrap:wrap;gap:14px;align-items:center}
 .picker__out .cta a{color:var(--blue);font-size:13px}
 .picker__hint{color:var(--mut);font-size:12px;margin:12px 0 0}
+#phone{margin-top:38px;padding:36px 0 0;border-top:1px solid var(--line)}
+.remote-layout{display:grid;grid-template-columns:2fr 3fr;gap:30px;align-items:center}
+.remote-layout>*{min-width:0}
+.remote-layout .sub{margin-bottom:16px}
+.remote-layout small{display:block;margin:14px 0;color:#aaa;font-size:13px}
+.remote-stage{container-type:inline-size}
+.remote-scene{position:relative;background:radial-gradient(ellipse at 42% 52%,#152a51,#090c13 75%);border:1px solid #263249;border-radius:18px;aspect-ratio:1.72;font:500 min(3.6cqw,18px)/1.35 var(--sans);color:#eaf1ff}
+.handset,.monitor{position:absolute;text-align:center;background:#10141e;border:.65cqw solid #485267;box-shadow:0 2cqw 4cqw #0008}
+.handset{left:4%;width:30%;top:6%;height:88%;border-radius:5cqw;padding:0 1.6cqw}
+.handset:before{content:'';display:block;width:9cqw;height:2cqw;background:#030407;margin:1.3cqw auto 4cqw;border-radius:2cqw}
+.handset strong{display:block;color:#95baff;margin:4cqw 0 2cqw}
+.handset b,.monitor b{display:block;padding:1.3cqw 0;background:#518fff;color:#03112c;border-radius:1.4cqw}
+.handset span{display:block;margin-top:3cqw}
+.monitor{width:55%;right:4%;top:15%;height:61%;border-radius:2cqw;padding:2cqw 3cqw}
+.monitor:after{content:'';position:absolute;top:101%;left:30%;width:40%;height:20%;background:#485267;clip-path:polygon(30% 0,70% 0,75% 80%,100% 86%,100% 100%,0 100%,0 86%,25% 80%)}
+.monitor i{display:block;width:1.6cqw;height:1.6cqw;border-radius:100%;background:#fa766d;box-shadow:2.6cqw 0 #ffd367,5.2cqw 0 #69d797;margin-bottom:3cqw}
+.monitor b{margin:2cqw auto;width:74%}
+.monitor span{color:#80e7b2}
+.monitor svg{position:absolute;width:5cqw;left:8%;top:30%;transition:transform .8s ease-in-out}
+.remote-scene[data-step="1"] .handset b{box-shadow:0 0 0 1cqw #91bcff;transform:scale(.92)}
+.remote-scene[data-step="2"] svg,.remote-scene[data-step="3"] svg{transform:translate(21cqw,7cqw)}
+.remote-scene[data-step="3"] .monitor b{background:#accaff;transform:scale(.94)}
+.remote-scene[data-step="4"] .handset span{color:#80e7b2}
+.remote-scene[data-step="4"] svg{visibility:hidden}
+.remote-scene[data-step="4"] .handset b{background:#253956;color:#bad4ff}
+.remote-layout .demo-controls button[hidden]{display:none}
+@media(max-width:800px){.remote-layout{grid-template-columns:1fr;gap:18px}.remote-stage{width:100%;max-width:540px;margin:auto}nav .wrap{gap:12px}}
+@media(max-width:380px){nav .wrap{gap:8px;padding:0 12px}.brand{gap:4px}.btn.sm{padding:8px}}
 </style>
 </head>
 <body>
@@ -191,7 +219,7 @@ details.picker[open]>summary{border-bottom:1px solid var(--line)}
       Evil Twin
     </a>
     <span class="sp"></span>
-    <a class="n" href="#how">How it works</a>
+    <a class="n" href="#phone">Phone control</a>
     <a class="n" href="#cli">CLI &amp; recipes</a>
     <a class="n keep" href="#pricing">Pricing</a>
     <a class="n" href="#faq">FAQ</a>
@@ -204,10 +232,10 @@ details.picker[open]>summary{border-bottom:1px solid var(--line)}
     <div class="hero-top">
       <div>
         <div class="eyebrow"><i></i> MIT · macOS · open source core</div>
-        <h1>Your agent uses your Mac while you <em>keep using it.</em></h1>
-        <p class="lead">Evil Twin clicks, types and solves real reCAPTCHAs in the background. Clicks go to the target app, so your pointer stays where you left it. A blue second cursor shows the work.</p>
+        <h1>Tap Run on your phone. <em>Your Mac does the work.</em></h1>
+        <p class="lead">Start a saved workflow from your phone’s browser and follow each step. Back at your desk, keep using your Mac while Evil Twin clicks and types with its own blue cursor.</p>
         <div class="actions">
-          <a class="btn pri" href="https://github.com/abouchard11/evil-twin" target="_blank" rel="noopener">Star on GitHub</a>
+          <a class="btn pri" href="#phone">Watch phone control ↓</a>
           <a class="btn" href="#pricing">See pricing</a>
         </div>
         <div class="cmdwrap">
@@ -247,6 +275,29 @@ details.picker[open]>summary{border-bottom:1px solid var(--line)}
       <span class="badge">Hermes · Claude Code · Codex</span>
       <span class="badge">Freefall · cua-driver · MIT</span>
     </div>
+    <section id="phone" aria-labelledby="phone-title">
+      <div class="remote-layout">
+        <div>
+          <div class="eyebrow"><i></i> Phone control · Included free</div>
+          <h2 id="phone-title">Run a Mac workflow from your phone.</h2>
+          <p class="sub">Open the console in your phone’s browser, pick a saved recipe and tap Run. Follow the log or tap Look to see a screenshot of the Mac window.</p>
+          <a class="link" href="https://github.com/abouchard11/evil-twin/blob/main/docs/CLI.md#console">Set up the phone console ↗</a>
+          <small>Keep your Mac awake with the console running. Connect over trusted Wi-Fi or Tailscale. Keep the console private.</small>
+        </div>
+        <div class="remote-stage">
+          <div class="remote-scene" data-step="4" role="img" aria-label="Example recipe. Tap Run on the phone, watch the Mac click Export CSV, then see the completed run on the phone.">
+            <div class="handset">Evil Twin<strong>Report</strong><b>Run</b><span>✓ Complete</span></div>
+            <div class="monitor"><i></i>Monthly sales<b>Export CSV</b><span>✓ Saved on Mac</span>
+              <svg viewBox="0 0 32 36"><path fill="#4f8cff" stroke="white" stroke-width="2" d="M2 2L3 30 10 24 16 34 21 31 16 21 27 21Z"/></svg>
+            </div>
+          </div>
+          <div class="demo-controls">
+            <button type="button" id="phonePlay">Play example</button>
+            <button type="button" id="phoneStop" hidden>Stop</button>
+          </div>
+        </div>
+      </div>
+    </section>
     <figure class="hero-shot">
       <video src="/assets/share/evil-twin-dns-demo-16x9.mp4" poster="/assets/share/thumbnail-1280x720.png" autoplay muted loop playsinline preload="metadata"></video>
       <figcaption>The blue Evil Twin cursor adds a real DNS record in the browser you are already signed into — no API token, no password — while the owner keeps typing in another window. The pointer never moves. <a class="link" href="/assets/share/evil-twin-dns-demo-16x9.mp4">43 s MP4</a></figcaption>
@@ -428,6 +479,53 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
   </div>
 </footer>
 
+<script>
+(function(){
+  const scene = document.querySelector('.remote-scene');
+  const play = document.getElementById('phonePlay'), stop = document.getElementById('phoneStop');
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let timer, visible = false, stopped = false;
+  function frame(step){
+    scene.dataset.step = step;
+    scene.querySelector('.handset span').textContent = ['Ready','Starting…','Running…','Exporting…','✓ Complete'][step];
+    scene.querySelector('.monitor span').textContent = step === 4 ? '✓ Saved on Mac' : '';
+  }
+  function end(){
+    clearTimeout(timer);
+    frame(4);
+    stop.hidden = true;
+    play.textContent = 'Play example';
+  }
+  function start(){
+    clearTimeout(timer);
+    stop.hidden = false;
+    play.textContent = 'Replay example';
+    let step = 0;
+    function tick(){
+      frame(step);
+      if(step === 4 && motion.matches){ end(); return; }
+      const delay = [1300,900,1600,1000,3200][step];
+      step = (step + 1) % 5;
+      timer = setTimeout(tick,delay);
+    }
+    tick();
+  }
+  function sync(){
+    if(visible && !document.hidden && !motion.matches && !stopped) start();
+    else end();
+  }
+  play.onclick = function(){ stopped = false; start(); };
+  stop.onclick = function(){ stopped = true; end(); play.focus({preventScroll:true}); };
+  motion.addListener(sync);
+  document.addEventListener('visibilitychange',sync);
+  if(window.IntersectionObserver){
+    new IntersectionObserver(entries=>{
+      const next = entries[entries.length-1].intersectionRatio >= .5;
+      if(next !== visible){ visible = next; sync(); }
+    },{threshold:.5}).observe(scene);
+  }
+})();
+</script>
 <script>
 (function(){
   var cap = document.getElementById('cap'); if(!cap) return;
