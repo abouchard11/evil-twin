@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-accent="tide">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evil Twin — Partner programme: share it, keep 50%</title>
+  <meta name="description" content="Share Evil Twin and keep 50% of every Pro payment for 12 months — 20% of Studio clients for as long as they stay. Free to join, one link, paid monthly.">
+  <meta name="theme-color" content="#0A0A0B">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230B1220'/%3E%3Cpath d='M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z' fill='none' stroke='%23B8C7E0' stroke-width='7' stroke-linejoin='round'/%3E%3Cg transform='translate(8,2)'%3E%3Cpath d='M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z' fill='%234F8CFF' stroke='%23EAF2FF' stroke-width='6' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Evil Twin">
+  <meta property="og:title" content="Evil Twin — Partner programme">
+  <meta property="og:description" content="Share Evil Twin, keep 50% of Pro for 12 months and 20% of Studio for as long as they stay. Free to join.">
+  <meta property="og:url" content="https://eviltwin.midnightdev.dev/partners.html">
+  <meta property="og:image" content="https://eviltwin.midnightdev.dev/assets/share/thumbnail-1280x720.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Evil Twin — Partner programme">
+  <meta name="twitter:description" content="Share Evil Twin, keep 50% of Pro for 12 months and 20% of Studio for as long as they stay.">
+  <meta name="twitter:image" content="https://eviltwin.midnightdev.dev/assets/share/thumbnail-1280x720.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,400..700;1,400..700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>(function(){try{var d=document.documentElement,t=localStorage.getItem('armature-theme');if(t)d.setAttribute('data-theme',t);var a=localStorage.getItem('armature-accent');if(a)d.setAttribute('data-accent',a);d.classList.add('js')}catch(e){document.documentElement.classList.add('js')}})();</script>
+  <link rel="stylesheet" href="../report/armature/tokens.css">
+  <link rel="stylesheet" href="../report/armature/base.css">
+  <link rel="stylesheet" href="../report/armature/components.css">
+  <link rel="stylesheet" href="../report/armature/effects.css">
+  <script src="../report/armature/armature.js" defer></script>
+  <style>
+    .pt-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:var(--sp-4);align-items:start}
+    @media (max-width:860px){.pt-grid{grid-template-columns:1fr}}
+    .earn{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}
+    @media (max-width:760px){.earn{grid-template-columns:1fr}}
+    .earn .card__title{font-size:var(--text-2xl)}
+    .big-rate{font-size:clamp(2.6rem,6vw,4rem);font-weight:600;letter-spacing:var(--tracking-display);line-height:1;color:var(--ink);font-variant-numeric:tabular-nums}
+    .big-rate small{font-size:var(--text-base);color:var(--ink-3);font-family:var(--font-mono);font-weight:400;letter-spacing:0}
+    .steps{counter-reset:step;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}
+    @media (max-width:860px){.steps{grid-template-columns:1fr}}
+    .step{position:relative;padding-left:3rem}
+    .step::before{counter-increment:step;content:counter(step);position:absolute;left:0;top:0;width:2rem;height:2rem;border-radius:50%;background:var(--accent-hi);color:#071021;display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);font-weight:600;font-size:.9rem}
+    .step h3{margin:0 0 .35rem;font-size:var(--text-lg);font-weight:600;letter-spacing:var(--tracking-tight);color:var(--ink)}
+    .step p{margin:0;color:var(--ink-2);font-size:var(--text-sm);line-height:1.55}
+    .stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-3)}
+    @media (max-width:760px){.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    .stat{padding:var(--sp-4);border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--card)}
+    .stat .n{font-size:var(--text-2xl);font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:var(--tracking-tight);color:var(--ink);line-height:1.1}
+    .stat .l{font-family:var(--font-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);margin-top:.35rem}
+    .linkrow{display:flex;gap:var(--sp-2);align-items:stretch;flex-wrap:wrap;margin-top:var(--sp-3)}
+    .linkrow .input{flex:1;min-width:220px;font-family:var(--font-mono);font-size:var(--text-sm)}
+    .kit-block{margin-top:var(--sp-4)}
+    #partners-dash .table td{vertical-align:middle}
+    .kit-media{display:flex;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-3)}
+    .muted{color:var(--ink-3)}
+    .ok-msg{color:var(--accent-text);margin-top:var(--sp-3)}
+    .err-msg{color:#ff8b8b;margin-top:var(--sp-3)}
+  </style>
+</head>
+<body>
+  <div class="scroll-progress" data-scroll-progress aria-hidden="true"></div>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-nav" data-nav>
+    <div class="container">
+      <div class="nav">
+        <a class="nav__brand" href="./index.html" aria-label="Evil Twin, home">
+          <svg class="nav__mark" viewBox="0 0 100 100" aria-hidden="true">
+            <path d="M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+            <circle cx="80" cy="18" r="8" fill="var(--accent-hi)"/>
+          </svg>
+          Evil Twin <span>Partners</span>
+        </a>
+        <nav class="nav__links" aria-label="Primary">
+          <a class="nav__link" href="#earn">What you earn</a>
+          <a class="nav__link" href="#how">How it works</a>
+          <a class="nav__link" href="#kit">Share kit</a>
+          <a class="nav__link" href="#terms">Terms</a>
+        </nav>
+        <div class="nav__actions">
+          <a class="btn btn--secondary btn--sm" href="./index.html">Back to site</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="section section--top" id="top">
+      <div class="container">
+        <div class="section__head">
+          <p class="eyebrow">Evil Twin · Partner programme</p>
+          <h1 class="headline">Share Evil Twin. <em>Keep 50%.</em></h1>
+          <p class="lead">For 12 months on every Pro licence you bring — and 20% of every Studio client, for as long as they stay. Free to join. One link. Paid every month.</p>
+        </div>
+
+        <div class="pt-grid">
+          <div class="card card--pad-lg" id="join-card">
+            <p class="card__meta">Join in 10 seconds</p>
+            <h2 class="card__title" style="font-size:var(--text-2xl);margin-top:var(--sp-2)">Get your link</h2>
+            <p class="card__text" style="margin-top:var(--sp-2)">Name and email is all we need. No contract, no fee, no minimum following — if your link brings a customer, you get paid.</p>
+            <form class="form" id="join-form" style="margin-top:var(--sp-4);gap:var(--sp-4)">
+              <div class="field">
+                <label class="label" for="j-name">Your name</label>
+                <input class="input" id="j-name" name="name" placeholder="Maria" autocomplete="name" required>
+              </div>
+              <div class="field">
+                <label class="label" for="j-email">Email (private — for your link and payouts)</label>
+                <input class="input" id="j-email" name="email" type="email" placeholder="you@example.com" autocomplete="email" required>
+              </div>
+              <div class="field">
+                <label class="label" for="j-audience">Where will you share it? (optional)</label>
+                <input class="input" id="j-audience" name="audience" placeholder="Dental office managers newsletter · 4k subs">
+              </div>
+              <div class="hero__actions" style="justify-content:flex-start">
+                <button class="btn btn--primary" type="submit" id="join-btn">Get my partner link</button>
+              </div>
+              <p id="join-msg" hidden></p>
+            </form>
+
+            <div id="join-result" hidden>
+              <p class="ok-msg" id="join-result-msg">You're in. Here is your link — it works everywhere.</p>
+              <div class="linkrow">
+                <input class="input" id="my-link" readonly aria-label="Your partner link">
+                <button class="btn btn--primary btn--sm" type="button" id="copy-link">Copy link</button>
+              </div>
+              <p class="hint" style="margin-top:var(--sp-2)">Add your payout email below when you're ready — or leave it until your first commission.</p>
+            </div>
+          </div>
+
+          <div class="card card--flat">
+            <p class="card__meta">Plain English</p>
+            <p class="card__text" style="margin-top:var(--sp-2)"><strong>You don't touch the code.</strong> No keys, no packs, no support tickets to handle: your referrals get their own licence key and we host the Vision API and the recipe packs. There is nothing for you to leak and nothing for you to maintain — just your link.</p>
+            <p class="card__text" style="margin-top:var(--sp-3)">Your audience pays the normal price. <strong>We'd rather pay you than run ads</strong> — so it stays simple: no coupon codes to remember.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="earn">
+      <div class="container">
+        <div class="section__head">
+          <p class="eyebrow">What you earn</p>
+          <h2 class="headline">Two ways to <em>get paid</em>.</h2>
+        </div>
+        <div class="earn">
+          <article class="card card--pad-lg">
+            <p class="card__meta">Evil Twin Pro · self-serve</p>
+            <p class="big-rate">50%<small> for 12 months</small></p>
+            <p class="card__text" style="margin-top:var(--sp-3)">Half of every Pro payment your link brings — for the first 12 months of that licence. Monthly <em>and</em> yearly plans pay the same way.</p>
+            <div class="plan-rows" style="margin-top:var(--sp-4)">
+              <div class="plan-row"><span>$99/yr launch plan</span><span>≈ $49.50 on each yearly payment</span></div>
+              <div class="plan-row"><span>$19/mo plan</span><span>≈ $9.50/mo · ≈ $114 over the year</span></div>
+              <div class="plan-row"><span>$190/yr plan</span><span>≈ $95 on the yearly payment</span></div>
+            </div>
+            <p class="hint" style="margin-top:var(--sp-3)">Ten Pro customers on monthly plans ≈ $114/month to you. No cap on referrals.</p>
+          </article>
+          <article class="card card--pad-lg">
+            <p class="card__meta">Evil Twin Studio · done-for-you</p>
+            <p class="big-rate">20%<small> for as long as they stay</small></p>
+            <p class="card__text" style="margin-top:var(--sp-3)">One introduction to an office that could use a Mac doing its portal work — we run the pilot and keep it working. You get 20% of every payment they make, minimum 12 months.</p>
+            <div class="plan-rows" style="margin-top:var(--sp-4)">
+              <div class="plan-row"><span>$1,500 30-day pilot</span><span>$300</span></div>
+              <div class="plan-row"><span>$795–$900/mo per location</span><span>$159–$180/mo, every month they stay</span></div>
+              <div class="plan-row"><span>One Studio client, year one</span><span>≈ $2,100–$2,400 to you</span></div>
+            </div>
+            <p class="hint" style="margin-top:var(--sp-3)">Your best fit: dental offices, freight brokers, insurance agencies, real-estate wholesalers — or just tell us who you know and we'll do the demo.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="how">
+      <div class="container">
+        <div class="section__head">
+          <p class="eyebrow">How it works</p>
+          <h2 class="headline">Four steps, <em>no fuss</em>.</h2>
+        </div>
+        <div class="steps">
+          <div class="step">
+            <h3>Get your link</h3>
+            <p>Name + email above. You get one short link like <span class="mono">eviltwin.midnightdev.dev/r/maria-k7</span> and a dashboard.</p>
+          </div>
+          <div class="step">
+            <h3>Share it anywhere</h3>
+            <p>Post, DM, newsletter, YouTube description, Slack, your community. Use the <a class="link" href="#kit">copy-paste share kit</a> below — you never have to explain the tech.</p>
+          </div>
+          <div class="step">
+            <h3>They buy</h3>
+            <p>Your link remembers them for 90 days. When they buy Pro or book Studio with it, the licence is tagged to you automatically — no code to type.</p>
+          </div>
+          <div class="step">
+            <h3>We pay you monthly</h3>
+            <p>Around the 10th, for last month's paid invoices, once your balance is $20+. PayPal, Stripe or bank transfer — set your payout email in the dashboard.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dashboard (shown when joined or ?p=code) -->
+    <section class="section" id="partners-dash" hidden>
+      <div class="container">
+        <div class="section__head">
+          <p class="eyebrow">Partner dashboard</p>
+          <h2 class="headline" id="dash-title">Your <em>numbers</em>.</h2>
+          <p class="lead" id="dash-sub"></p>
+        </div>
+        <div class="stat-grid" id="stats"></div>
+        <div class="card card--pad-lg" style="margin-top:var(--sp-4)">
+          <p class="card__meta">Your link</p>
+          <div class="linkrow" style="margin-top:var(--sp-2)">
+            <input class="input" id="dash-link" readonly aria-label="Your partner link">
+            <button class="btn btn--primary btn--sm" type="button" id="dash-copy">Copy link</button>
+          </div>
+          <form class="form" id="payout-form" style="margin-top:var(--sp-4);gap:var(--sp-3)">
+            <div class="field">
+              <label class="label" for="payout-email">Payout email (PayPal or Stripe — we'll ask if you prefer bank)</label>
+              <input class="input" id="payout-email" type="email" placeholder="you@example.com">
+            </div>
+            <div class="hero__actions" style="justify-content:flex-start">
+              <button class="btn btn--secondary btn--sm" type="submit">Save payout email</button>
+            </div>
+            <p id="payout-msg" class="ok-msg" hidden></p>
+          </form>
+        </div>
+        <div class="card card--flat" style="margin-top:var(--sp-4)">
+          <p class="card__meta">Commissions</p>
+          <div class="table-wrap" style="margin-top:var(--sp-3)">
+            <table class="table">
+              <thead><tr><th>Date</th><th>What</th><th>Sale</th><th>You earn</th><th>Status</th></tr></thead>
+              <tbody id="comm-body"><tr><td colspan="5" class="muted">No commissions yet — your link is live, so share it and they'll show up here.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="kit">
+      <div class="container">
+        <div class="section__head">
+          <p class="eyebrow">Share kit</p>
+          <h2 class="headline">Copy, paste, <em>done</em>.</h2>
+          <p class="lead">Written for people who don't want to explain software. Swap your link in where it says YOUR LINK.</p>
+        </div>
+
+        <div class="card card--pad-lg kit-block">
+          <p class="card__meta">Post — 1 (for X, LinkedIn, Threads, Discord)</p>
+          <div class="code" style="margin-top:var(--sp-3)">
+            <div class="code__bar"><span class="mono">post-1</span><button class="code__copy btn btn--ghost btn--sm" data-copy="kit-post-1"><span data-copy-label>Copy</span></button></div>
+            <pre><code id="kit-post-1">Watch this: an agent uses my Mac while I keep working — in the browser I'm already signed into. It added a real DNS record while I typed in another window. No API tokens, no passwords, my mouse never moved. It's called Evil Twin, it's open source, and it has a free core. Try it → YOUR LINK</code></pre>
+          </div>
+        </div>
+
+        <div class="card card--pad-lg kit-block">
+          <p class="card__meta">Post — 2 (for non-technical audiences: office managers, brokers, agents, realtors)</p>
+          <div class="code" style="margin-top:var(--sp-3)">
+            <div class="code__bar"><span class="mono">post-2</span><button class="code__copy btn btn--ghost btn--sm" data-copy="kit-post-2"><span data-copy-label>Copy</span></button></div>
+            <pre><code id="kit-post-2">If your day is spent copying numbers between portals and spreadsheets, look at this. Evil Twin is a "second cursor" on your Mac: it does the clicking in the tabs you're already logged into while you keep using the computer. No IT project. Free version exists, and their team can set it up for your office → YOUR LINK</code></pre>
+          </div>
+        </div>
+
+        <div class="card card--pad-lg kit-block">
+          <p class="card__meta">DM / text to one person</p>
+          <div class="code" style="margin-top:var(--sp-3)">
+            <div class="code__bar"><span class="mono">dm</span><button class="code__copy btn btn--ghost btn--sm" data-copy="kit-dm"><span data-copy-label>Copy</span></button></div>
+            <pre><code id="kit-dm">Thought of you — this thing runs a second cursor on your Mac so your real mouse stays yours. Worth 40 seconds to watch: YOUR LINK</code></pre>
+          </div>
+        </div>
+
+        <div class="card card--pad-lg kit-block">
+          <p class="card__meta">Media — save and post</p>
+          <p class="card__text" style="margin-top:var(--sp-2)">The 43-second demo with captions (DNS record added by the agent, site goes live), plus vertical, square, a 6-second loop and a thumbnail.</p>
+          <div class="kit-media">
+            <a class="btn btn--secondary btn--sm" href="../assets/share/evil-twin-dns-demo-16x9.mp4" download>Demo · 16:9 · 43s (mp4)</a>
+            <a class="btn btn--secondary btn--sm" href="../assets/share/evil-twin-dns-demo-9x16.mp4" download>Demo · 9:16 vertical (mp4)</a>
+            <a class="btn btn--secondary btn--sm" href="../assets/share/evil-twin-dns-demo-1x1.mp4" download>Demo · 1:1 square (mp4)</a>
+            <a class="btn btn--secondary btn--sm" href="../assets/share/evil-twin-dns-loop-6s.gif" download>Loop · 6s (gif)</a>
+            <a class="btn btn--secondary btn--sm" href="../assets/share/thumbnail-1280x720.png" download>Thumbnail (png)</a>
+          </div>
+        </div>
+
+        <div class="card card--flat kit-block">
+          <p class="card__meta">Who it lands with</p>
+          <p class="card__text" style="margin-top:var(--sp-2)">AI and Mac tooling audiences are the easy win, but the biggest pull is non-technical operators who live in portals: dental front desks, freight brokers, insurance agencies, real-estate wholesalers, executive assistants, bookkeepers. They don't want to install anything — send them your link, and if they want it done for them, we run the Studio pilot.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="terms">
+      <div class="container container--narrow">
+        <div class="section__head">
+          <p class="eyebrow">The fine print, in plain English</p>
+          <h2 class="headline">Terms that <em>don't nickel-and-dime</em>.</h2>
+        </div>
+        <div class="faq" data-accordion="single">
+          <details class="faq__item" open>
+            <summary class="faq__q">Pro commissions<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p><strong>50% of every Pro payment</strong> made by a licence attributed to your link, for the <strong>first 12 months</strong> from that licence's first payment. Monthly plans pay each month; yearly plans pay 50% of each yearly payment that lands inside the window. Commission is on the amount before tax; refunds and chargebacks reverse it.</p></div>
+          </details>
+          <details class="faq__item">
+            <summary class="faq__q">Studio commissions<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p><strong>20% of every Studio payment</strong> from a client you referred — the $1,500 pilot and every monthly payment after it — <strong>for as long as they stay</strong> (minimum 12 months of payments). We handle the pilot, the install and the support.</p></div>
+          </details>
+          <details class="faq__item">
+            <summary class="faq__q">How attribution works<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>Your link sets a 90-day first-party cookie and tags Stripe checkout automatically. If someone clicks several partners' links, the most recent one gets the credit. One partner per licence. No self-referrals (your own purchases don't count).</p></div>
+          </details>
+          <details class="faq__item">
+            <summary class="faq__q">Getting paid<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>Monthly, around the 10th, for the previous month's paid invoices, once your balance is $20 or more (smaller balances roll over). PayPal, Stripe or bank transfer — put your payout email in your dashboard and we'll confirm the rest. You're responsible for your own taxes; we'll send a simple statement.</p></div>
+          </details>
+          <details class="faq__item">
+            <summary class="faq__q">What's expected of me?<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>Honest promotion: tell people what it does, don't promise things it doesn't, no spam and no bidding on "Evil Twin" search ads. You don't need to be technical, you don't need a minimum audience, and you don't need to handle support — send questions to <a href="mailto:alex@midnightdev.dev">alex@midnightdev.dev</a>.</p></div>
+          </details>
+          <details class="faq__item">
+            <summary class="faq__q">Changes to the programme<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>We'll give 30 days' notice by email before changing rates or terms, and commissions you've already earned are always honoured at the rate they were earned. If we ever sell or move the product, your referral links keep working for the customers they brought.</p></div>
+          </details>
+        </div>
+        <p class="hint" style="margin-top:var(--sp-4)">Questions or a custom setup (agencies, newsletters)? Email <a href="mailto:alex@midnightdev.dev?subject=Evil%20Twin%20partners">alex@midnightdev.dev</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer__grid">
+        <div class="footer__brand">
+          <a class="nav__brand" href="./index.html" aria-label="Evil Twin home">
+            <svg class="nav__mark" viewBox="0 0 100 100" aria-hidden="true">
+              <path d="M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+              <circle cx="80" cy="18" r="8" fill="var(--accent-hi)"/>
+            </svg>
+            Evil Twin
+          </a>
+          <p class="footer__about">Your agent uses your Mac while you keep using it. MIT core, Pro Vision, done-for-you Studio.</p>
+        </div>
+        <div class="footer__col">
+          <p class="footer__label">Product</p>
+          <a href="./index.html">Home</a>
+          <a href="./index.html#pricing">Pricing</a>
+          <a href="./account.html">Pro account</a>
+          <a href="https://github.com/abouchard11/evil-twin">GitHub</a>
+        </div>
+        <div class="footer__col">
+          <p class="footer__label">Support</p>
+          <a href="mailto:alex@midnightdev.dev">alex@midnightdev.dev</a>
+          <a href="https://calendly.com/alex-midnightdev/30min">Book 15 minutes</a>
+        </div>
+      </div>
+      <div class="footer__bottom">
+        <span>© <span data-year>2026</span> Evil Twin</span>
+        <span class="mono">Styled with <a href="https://armature.midnightdev.dev">Armature</a> · MIT</span>
+      </div>
+    </div>
+  </footer>
+
+  <div class="grain" aria-hidden="true"></div>
+
+<script>
+(function () {
+  'use strict';
+  var params = new URLSearchParams(location.search);
+  var API_BASE = (params.get('api') || (location.protocol.indexOf('http') === 0 ? location.origin : 'https://eviltwin.midnightdev.dev')).replace(/\/+$/, '');
+  var $ = function (id) { return document.getElementById(id); };
+  var dash = $('partners-dash');
+  var code = (params.get('p') || params.get('code') || '').trim().toLowerCase();
+
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+  function money(c) { return '$' + (Number(c || 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function toast(msg) { if (window.armature && window.armature.toast) window.armature.toast(msg); }
+
+  function copyText(text, label) {
+    function ok() { toast(label || 'Copied'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(ok, fallback);
+    } else fallback();
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); ok(); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+  }
+
+  // Copy buttons in the share kit; also stamp the partner link into the copy text.
+  [].forEach.call(document.querySelectorAll('[data-copy]'), function (btn) {
+    btn.addEventListener('click', function () {
+      var el = $(btn.getAttribute('data-copy'));
+      var text = el ? el.textContent : '';
+      var link = code ? (location.origin + '/r/' + code) : 'https://eviltwin.midnightdev.dev/';
+      text = text.replace(/YOUR LINK/g, link);
+      var label = btn.querySelector('[data-copy-label]');
+      copyText(text, 'Copied' + (label ? '' : ''));
+      if (label) { label.textContent = 'Copied'; setTimeout(function () { label.textContent = 'Copy'; }, 1400); }
+    });
+  });
+
+  function showJoinResult(codeVal, name, already) {
+    code = codeVal;
+    var link = location.origin + '/r/' + codeVal;
+    $('join-form').hidden = true;
+    $('join-result').hidden = false;
+    $('my-link').value = link;
+    $('join-result-msg').textContent = (already ? 'Welcome back, ' + name + '. ' : 'You\'re in, ' + name + '. ') + 'This is your link — share it anywhere:';
+    loadDashboard();
+  }
+
+  $('join-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var btn = $('join-btn'), msg = $('join-msg');
+    var body = { name: $('j-name').value.trim(), email: $('j-email').value.trim(), audience: $('j-audience').value.trim() };
+    if (!body.name || !body.email) return;
+    btn.disabled = true; btn.textContent = 'Creating your link…';
+    fetch(API_BASE + '/v1/partners/join', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d; }); })
+      .then(function (d) {
+        history.replaceState(null, '', location.pathname + '?p=' + encodeURIComponent(d.code) + '#partners-dash');
+        showJoinResult(d.code, d.name || body.name, !!d.already);
+      })
+      .catch(function (err) {
+        msg.hidden = false; msg.className = 'err-msg'; msg.textContent = String(err && err.message || err);
+        btn.disabled = false; btn.textContent = 'Get my partner link';
+      });
+  });
+
+  function loadDashboard() {
+    if (!code) return;
+    dash.hidden = false;
+    $('dash-sub').textContent = 'Loading your numbers…';
+    fetch(API_BASE + '/v1/partners/me?code=' + encodeURIComponent(code), { headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d; }); })
+      .then(renderDashboard)
+      .catch(function (err) {
+        dash.hidden = false;
+        $('dash-sub').textContent = 'Could not load that partner code: ' + (err && err.message || err);
+      });
+  }
+
+  function renderDashboard(d) {
+    var s = d.stats || {};
+    $('dash-title').innerHTML = 'Hi ' + esc(d.partner.name.split(' ')[0] || 'partner') + ', your <em>numbers</em>.';
+    $('dash-sub').textContent = 'Partner code ' + d.partner.code + ' · joined ' + new Date(d.partner.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) + ' · link remembers visitors for 90 days.';
+    $('dash-link').value = d.link;
+    $('payout-email').value = d.partner.payout_email || '';
+    var stats = [
+      ['Total earned', money(s.earned_cents)],
+      ['Unpaid', money(s.pending_cents)],
+      ['Paid out', money(s.paid_cents)],
+      ['Link clicks · 30d', (s.clicks_total || 0) + ' · ' + (s.clicks_30d || 0)],
+      ['Pro referrals', (s.referrals || 0)],
+      ['Active Pro', (s.active_pro || 0)],
+      ['Studio referrals', (s.studio_referrals || 0)],
+      ['Your rate', '50% Pro · 20% Studio']
+    ];
+    $('stats').innerHTML = stats.map(function (x) { return '<div class="stat"><div class="n">' + esc(x[1]) + '</div><div class="l">' + esc(x[0]) + '</div></div>'; }).join('');
+    var rows = (d.commissions || []).map(function (c) {
+      return '<tr><td class="mono tabular">' + esc(String(c.created_at).slice(0, 10)) + '</td><td>' + esc(c.description || c.kind) + '</td><td class="mono tabular">' + money(c.amount_cents) + '</td><td class="mono tabular">' + money(c.commission_cents) + '</td><td>' + esc(c.payout_status || 'pending') + '</td></tr>';
+    }).join('');
+    $('comm-body').innerHTML = rows || '<tr><td colspan="5" class="muted">No commissions yet — your link is live, so share it and they\'ll show up here.</td></tr>';
+  }
+
+  $('copy-link').addEventListener('click', function () { copyText($('my-link').value, 'Link copied'); });
+  $('dash-copy').addEventListener('click', function () { copyText($('dash-link').value, 'Link copied'); });
+
+  $('payout-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var msg = $('payout-msg');
+    fetch(API_BASE + '/v1/partners/me', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify({ code: code, payout_email: $('payout-email').value.trim() }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d; }); })
+      .then(function () { msg.hidden = false; msg.className = 'ok-msg'; msg.textContent = 'Saved. We\'ll use this for payouts.'; })
+      .catch(function (err) { msg.hidden = false; msg.className = 'err-msg'; msg.textContent = String(err && err.message || err); });
+  });
+
+  if (code) { dash.hidden = false; loadDashboard(); }
+})();
+</script>
+</body>
+</html>

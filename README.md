@@ -174,7 +174,7 @@ Buy Pro: [$99/yr launch](https://buy.stripe.com/dRmbJ14EieK97iK8MM08g0B) · [$19
 3. From then on, image-grid captcha runs use hosted **Evil Twin Vision** with no extra env — `demo/run_captcha.py` and recipes pick up the licence file automatically. You can still point at your own model with `EVIL_TWIN_VISION_BASE_URL` / `EVIL_TWIN_VISION_API_KEY` / `EVIL_TWIN_VISION_MODEL` (the hosted endpoint is OpenAI-compatible: `POST https://eviltwin.midnightdev.dev/v1/chat/completions`, `Authorization: Bearer ET-PRO-…`, `model: "evil-twin-vision"`).
 4. Move the licence to another Mac with `eviltwin license deactivate` (one Mac per key).
 
-Agencies: 20% on engagements you bring. Start a pilot: [alex@midnightdev.dev](mailto:alex@midnightdev.dev?subject=Evil%20Twin%20Studio%20pilot) or [book 15 minutes](https://calendly.com/alex-midnightdev/30min).
+Agencies & creators: Pro seats at $39/seat/month, or share Evil Twin and keep 50% for 12 months (20% on Studio) — [partner programme](https://eviltwin.midnightdev.dev/partners.html). Start a pilot: [alex@midnightdev.dev](mailto:alex@midnightdev.dev?subject=Evil%20Twin%20Studio%20pilot) or [book 15 minutes](https://calendly.com/alex-midnightdev/30min).
 
 **What stays private:** the hosted **Evil Twin Vision** classifier, the paid recipe packs and the done-for-you Studio work are separate from this repo — the MIT core does not include them. The clip in `assets/` is the demo the repo ships with.
 

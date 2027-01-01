@@ -278,6 +278,13 @@
     if (state.view === 'account') return renderAccount();
   }
 
+  function refCode() {
+    var m = /[?&]ref=([a-zA-Z0-9_-]+)/.exec(location.search);
+    if (m) return m[1].toLowerCase();
+    var c = document.cookie.match(/(?:^|;\s*)et_ref=([a-zA-Z0-9_-]+)/);
+    return c ? c[1].toLowerCase() : '';
+  }
+
   function renderClaimForm(message) {
     setBadge('');
     app.innerHTML =
@@ -309,7 +316,7 @@
       fetch(API_BASE + '/v1/license/claim', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify({ email: email })
+        body: JSON.stringify({ email: email, ref: refCode() })
       }).then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (data) {
           if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));

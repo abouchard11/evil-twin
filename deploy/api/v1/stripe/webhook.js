@@ -2,16 +2,29 @@ import { db } from '../../../lib/db.js';
 import { send } from '../../../lib/http.js';
 import { sendLicenseEmail } from '../../../lib/mail.js';
 import { PRO_PLANS, stripe, stripeStatusToLicense, subscriptionPeriodEnd } from '../../../lib/stripe.js';
+import { PRO_RATE, STUDIO_RATE, STUDIO_AMOUNTS, getPartner, withinProWindow } from '../../../lib/partners.js';
 
 export const config = { maxDuration: 30 };
 
-async function upsertFromSubscription(subId, emailHint) {
+function randomKey() {
+  const alphabet = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+  const bytes = new Uint8Array(12);
+  globalThis.crypto.getRandomValues(bytes);
+  let s = '';
+  for (let i = 0; i < 12; i++) s += alphabet[bytes[i] % alphabet.length];
+  return `ET-PRO-${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8, 12)}`;
+}
+
+async function partnerOrNull(sql, code) {
+  const p = await getPartner(sql, code);
+  return p ? p.code : null;
+}
+
+async function upsertFromSubscription(subId, emailHint, partnerHint) {
   const sql = db();
   const sub = await stripe(`/subscriptions/${subId}`);
   const item = sub.items && sub.items.data && sub.items.data[0];
   const amount = item && item.price && item.price.unit_amount;
-  const meta = PRO_PLANS[amount];
-  if (!meta) return { skipped: `not a Pro price (${amount})` };
 
   let email = emailHint || '';
   if (!email && sub.customer) {
@@ -22,6 +35,22 @@ async function upsertFromSubscription(subId, emailHint) {
       console.error('customer lookup failed', err && err.message);
     }
   }
+  const partnerCode = await partnerOrNull(sql, partnerHint);
+  const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer && sub.customer.id;
+
+  // Studio subscriptions ($900 or $795 per location) are not Pro licences — record the referral for invoicing.
+  if (STUDIO_AMOUNTS.includes(amount)) {
+    if (partnerCode) {
+      await sql`
+        insert into studio_referrals (stripe_subscription_id, stripe_customer_id, partner_code, email)
+        values (${subId}, ${customerId || null}, ${partnerCode}, ${email || null})
+        on conflict (stripe_subscription_id) do update set partner_code = COALESCE(studio_referrals.partner_code, ${partnerCode})`;
+    }
+    return { studio: true, partner: partnerCode };
+  }
+
+  const meta = PRO_PLANS[amount];
+  if (!meta) return { skipped: `not a Pro price (${amount})` };
   const status = stripeStatusToLicense(sub.status);
   const renewsAt = subscriptionPeriodEnd(sub);
 
@@ -29,25 +58,18 @@ async function upsertFromSubscription(subId, emailHint) {
   if (existing[0]) {
     await sql`
       update licenses set status = ${status}, renews_at = ${renewsAt},
-        email = COALESCE(NULLIF(${email}, ''), email), plan = ${meta.plan}, plan_note = ${meta.plan_note}, allowance = ${meta.allowance}
+        email = COALESCE(NULLIF(${email}, ''), email), plan = ${meta.plan}, plan_note = ${meta.plan_note}, allowance = ${meta.allowance},
+        partner_code = COALESCE(partner_code, ${partnerCode})
       where stripe_subscription_id = ${subId}`;
     return { key: existing[0].key, created: false };
   }
 
-  const crypto = globalThis.crypto;
-  const alphabet = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-  const bytes = new Uint8Array(12);
-  crypto.getRandomValues(bytes);
-  let s = '';
-  for (let i = 0; i < 12; i++) s += alphabet[bytes[i] % alphabet.length];
-  const key = `ET-PRO-${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8, 12)}`;
-
-  const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer && sub.customer.id;
+  const key = randomKey();
   const inserted = await sql`
     insert into licenses (key, email, plan, plan_note, status, allowance, overage_per_1000,
-                          stripe_customer_id, stripe_subscription_id, price_amount, renews_at)
+                          stripe_customer_id, stripe_subscription_id, price_amount, renews_at, partner_code)
     values (${key}, ${email || null}, ${meta.plan}, ${meta.plan_note}, ${status}, ${meta.allowance}, 10,
-            ${customerId || null}, ${subId}, ${amount}, ${renewsAt})
+            ${customerId || null}, ${subId}, ${amount}, ${renewsAt}, ${partnerCode})
     on conflict (stripe_subscription_id) do nothing
     returning key`;
   const licenceKey = inserted[0] ? inserted[0].key : (await sql`select key from licenses where stripe_subscription_id = ${subId} limit 1`)[0].key;
@@ -56,6 +78,58 @@ async function upsertFromSubscription(subId, emailHint) {
     await sendLicenseEmail(email, { key: licenceKey, plan: meta.plan });
   }
   return { key: licenceKey, created };
+}
+
+async function recordCommission(sql, { partnerCode, kind, licenseKey, invoiceId, sessionId, amountCents, rate, description }) {
+  const commission = Math.round((Number(amountCents) || 0) * rate);
+  if (!commission) return null;
+  const inserted = await sql`
+    insert into commissions (partner_code, kind, license_key, stripe_invoice_id, stripe_session_id, amount_cents, commission_cents, description)
+    values (${partnerCode}, ${kind}, ${licenseKey || null}, ${invoiceId || null}, ${sessionId || null}, ${Math.round(Number(amountCents) || 0)}, ${commission}, ${description || null})
+    on conflict (stripe_invoice_id) do nothing
+    returning id`;
+  return inserted[0] ? commission : null;
+}
+
+async function handleInvoicePaid(eventObj) {
+  const sql = db();
+  const subId = eventObj.subscription ? String(eventObj.subscription) : '';
+  if (!subId) return null;
+
+  const grossCents = eventObj.subtotal != null ? eventObj.subtotal : eventObj.amount_paid;
+  if (!grossCents || grossCents <= 0) return null;
+
+  const licRows = await sql`select * from licenses where stripe_subscription_id = ${subId} limit 1`;
+  const lic = licRows[0];
+  if (lic) {
+    if (!lic.partner_code) return null;
+    if (!withinProWindow(lic.created_at)) return null;
+    const c = await recordCommission(sql, {
+      partnerCode: lic.partner_code,
+      kind: 'pro',
+      licenseKey: lic.key,
+      invoiceId: eventObj.id,
+      amountCents: grossCents,
+      rate: PRO_RATE,
+      description: `Pro — ${lic.plan || 'subscription'} — ${lic.email || ''}`.trim(),
+    });
+    return { pro: c };
+  }
+
+  const studioRows = await sql`select * from studio_referrals where stripe_subscription_id = ${subId} limit 1`;
+  const st = studioRows[0];
+  if (st && st.partner_code) {
+    const c = await recordCommission(sql, {
+      partnerCode: st.partner_code,
+      kind: 'studio',
+      invoiceId: eventObj.id,
+      amountCents: grossCents,
+      rate: STUDIO_RATE,
+      description: `Studio — ${st.email || 'client'}`,
+    });
+    return { studio: c };
+  }
+  return null;
 }
 
 export default async function handler(req, res) {
@@ -71,19 +145,38 @@ export default async function handler(req, res) {
     const verified = await stripe(`/events/${encodeURIComponent(event.id)}`);
     if (!verified || verified.id !== event.id) return send(res, 400, { error: 'event not found' });
 
+    const sql = db();
     const type = verified.type;
     const obj = (verified.data && verified.data.object) || {};
     let handled = null;
 
-    if (type === 'checkout.session.completed' && obj.mode === 'subscription' && obj.subscription) {
-      const email = (obj.customer_details && obj.customer_details.email) || obj.customer_email || '';
-      handled = await upsertFromSubscription(String(obj.subscription), email);
+    if (type === 'checkout.session.completed') {
+      const ref = obj.client_reference_id || '';
+      if (obj.mode === 'subscription' && obj.subscription) {
+        const email = (obj.customer_details && obj.customer_details.email) || obj.customer_email || '';
+        handled = await upsertFromSubscription(String(obj.subscription), email, ref);
+      } else if (obj.mode === 'payment' && obj.amount_total) {
+        // Studio pilot (one-time $1,500): credit the partner immediately at 20%.
+        const partnerCode = await partnerOrNull(sql, ref);
+        if (partnerCode) {
+          const c = await recordCommission(sql, {
+            partnerCode,
+            kind: 'studio_pilot',
+            sessionId: obj.id,
+            amountCents: obj.amount_total,
+            rate: STUDIO_RATE,
+            description: `Studio pilot — ${(obj.customer_details && obj.customer_details.email) || obj.customer_email || ''}`.trim(),
+          });
+          handled = { studio_pilot: c, partner: partnerCode };
+        }
+      }
     } else if (type === 'customer.subscription.created' || type === 'customer.subscription.updated') {
-      handled = await upsertFromSubscription(String(obj.id), '');
+      handled = await upsertFromSubscription(String(obj.id), '', '');
     } else if (type === 'customer.subscription.deleted') {
-      const sql = db();
       await sql`update licenses set status = 'canceled' where stripe_subscription_id = ${String(obj.id)}`;
       handled = { canceled: String(obj.id) };
+    } else if (type === 'invoice.paid') {
+      handled = await handleInvoicePaid(obj);
     }
 
     return send(res, 200, { received: true, type, handled });

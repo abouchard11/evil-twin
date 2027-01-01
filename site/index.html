@@ -316,7 +316,7 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
           <li>It runs in your own logins, so no credentials leave your Mac</li>
           <li>Mac mini supplied if you have none (+$600)</li>
         </ul>
-        <div class="foot"><a class="btn" href="https://calendly.com/alex-midnightdev/30min" target="_blank" rel="noopener">Start a pilot</a><p class="note">or email alex@midnightdev.dev · Agencies: Pro seats at $39/seat/month and 20% on engagements you bring.</p></div>
+        <div class="foot"><a class="btn" href="https://calendly.com/alex-midnightdev/30min" target="_blank" rel="noopener">Start a pilot</a><p class="note">or email alex@midnightdev.dev · Agencies: Pro seats at $39/seat/month · Creators: share Evil Twin and keep 50% for a year — <a class="link" href="./partners.html">Partner programme →</a></p></div>
       </div>
 
     </div>
@@ -362,7 +362,7 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
         <svg viewBox="0 0 100 100" aria-hidden="true" style="width:18px;height:18px"><path d="M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z" fill="#4F8CFF" stroke="#EAF2FF" stroke-width="6" stroke-linejoin="round"/></svg>
         Evil Twin
       </a>
-      <div>Built by Alex Bouchard · <a class="link" href="https://midnightdev.dev">midnightdev.dev</a> · <a class="link" href="https://github.com/abouchard11/evil-twin">github.com/abouchard11/evil-twin</a></div>
+      <div>Built by Alex Bouchard · <a class="link" href="https://midnightdev.dev">midnightdev.dev</a> · <a class="link" href="https://github.com/abouchard11/evil-twin">github.com/abouchard11/evil-twin</a> · <a class="link" href="./partners.html">Partner programme</a></div>
       <div style="margin-top:6px">Hermes (Nous Research) · Freefall (Walid Boulanouar) · cua-driver (trycua) · MIT. We glued them together and wrote what was missing.</div>
     </div>
     <div class="badges" style="margin:0">
@@ -432,6 +432,24 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
       } else { b.textContent = 'select it'; }
     });
   });
+})();
+</script>
+<!-- Partner referrals: remember ?ref=CODE / et_ref cookie (90 days) and stamp Stripe links with client_reference_id -->
+<script>
+(function(){
+  var m=/[?&]ref=([a-zA-Z0-9_-]+)/.exec(location.search);
+  var code=m?m[1].toLowerCase():'';
+  if(!code){ var c=document.cookie.match(/(?:^|;\s*)et_ref=([a-zA-Z0-9_-]+)/); if(c) code=c[1].toLowerCase(); }
+  if(!code) return;
+  try{ document.cookie='et_ref='+encodeURIComponent(code)+'; Path=/; Max-Age='+(90*86400)+'; SameSite=Lax'; }catch(e){}
+  var links=document.querySelectorAll('a[href*="buy.stripe.com"]');
+  for(var i=0;i<links.length;i++){
+    try{
+      var u=new URL(links[i].href, location.href);
+      if(!u.searchParams.get('client_reference_id')) u.searchParams.set('client_reference_id', code);
+      links[i].href=u.toString();
+    }catch(e){}
+  }
 })();
 </script>
 </body>
