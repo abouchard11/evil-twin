@@ -287,6 +287,21 @@ class ReportTest(unittest.TestCase):
         self.assertAlmostEqual(m["checks_per_day"], 1 / 7)
         self.assertEqual(sum(b["checks"] for b in m["daily"]), 1)
 
+    def test_guided_templates_are_excluded_from_time_estimates(self):
+        guides = [self.make_run(i, i != 1, 600, name) for i, name in enumerate((
+            "dental-insurance-verification", "freight-carrier-onboarding", "county-deed-records"))]
+        m = eviltwin.report_metrics(guides + [self.make_run(0, True, 420, "custom")], now=self.NOW)
+        self.assertEqual((m["total"], m["ok"], m["auto_seconds"]), (4, 3, 2220.0))
+        self.assertEqual((m["manual_seconds"], m["saved_seconds"], m["week_saved_seconds"]),
+                         (360.0, -60.0, -60.0))
+        by_recipe = {row["recipe"]: row for row in m["recipes"]}
+        self.assertEqual(by_recipe["custom"]["saved_seconds"], -60.0)
+        self.assertIsNone(by_recipe["county-deed-records"]["saved_seconds"])
+        page = eviltwin.render_report(eviltwin.report_metrics(guides, now=self.NOW))
+        self.assertIn("No time estimate for guided templates", page)
+        self.assertIn("Task outcomes need separate verification", page)
+        self.assertNotIn("0.0 h", page)
+
     def test_empty_transcripts_produce_zeros(self):
         m = eviltwin.report_metrics([], now=self.NOW)
         self.assertEqual((m["total"], m["ok"], m["failed"], m["checks_per_day"]), (0, 0, 0, 0.0))

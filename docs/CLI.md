@@ -190,7 +190,7 @@ written `0600` because `--var` values sit in it in clear text.
 ## Report (Studio scoreboard)
 
 `eviltwin report` turns the transcripts in `~/.local/state/eviltwin/runs/` into one
-static HTML page — the Studio pilot scoreboard: checks per day, hours saved,
+static HTML page — the Studio pilot scoreboard: runs per day, estimated time savings,
 error rate, a 7-day bar chart, before/after, per-workflow rows and the recent
 run receipts. The page is styled with the vendored Armature kit
 (`report/armature/`, MIT) inlined, so the file works offline and can be sent to a
@@ -208,16 +208,17 @@ eviltwin report --runs ~/some/runs --days 14 --manual-minutes 8 --out report.htm
 | `--client [NAME]` | client-facing page; optional client name shown in the title and headline (defaults to `Client`) |
 | `--out PATH` | where to write the HTML (default `report.html`) |
 | `--runs DIR` | folder of run transcripts (default `$EVILTWIN_STATE/runs`) |
-| `--days N` | days in the bar chart and checks/day average (default 7, max 31) |
+| `--days N` | days in the bar chart and runs/day average (default 7, max 31) |
 | `--manual-minutes N` | minutes a person needs per check without Evil Twin (default 6) |
 | `--title TEXT` | override the page title |
 | `--og-image URL` | absolute URL for the social preview image (default `https://eviltwin.midnightdev.dev/report/og.png`) |
 
 How the numbers are computed (all from transcripts, nothing else):
 
-- **checks/day** — runs in the last `--days` days ÷ `--days`.
-- **hours saved** — (passed runs × `--manual-minutes`) − measured machine time
-  (sum of `finished − started`), floored at 0.
+- **runs/day** — runs in the last `--days` days ÷ `--days`.
+- **estimated time savings** — (passed runs × `--manual-minutes`) − measured machine time
+  (sum of `finished − started`). The estimate can be negative. It excludes the three guided Pro templates.
+  A passed run means the steps executed. Verify the actual result separately.
 - **error rate** — failed runs ÷ all runs.
 - **before/after** — the manual baseline against measured machine time.
 - **7-day bars** — passed (accent) and failed (muted) counts per day, last day is today.

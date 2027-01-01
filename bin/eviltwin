@@ -1249,12 +1249,21 @@ def load_runs(runs_dir) -> list[dict]:
     return rows
 
 
+# These names identify the hosted guided packs, including previously downloaded versions.
+GUIDED_TEMPLATE_RECIPES = {
+    "dental-insurance-verification",
+    "freight-carrier-onboarding",
+    "county-deed-records",
+}
+
+
 def report_metrics(runs: list[dict], days: int = 7, manual_minutes: float = 6.0,
                    now: datetime | None = None) -> dict:
     """The scoreboard numbers, computed from run transcripts alone.
 
-    hours saved = (successful checks × manual minutes per check) − measured machine time.
-    error rate  = failed runs ÷ all runs.  checks/day = average over the last `days` days.
+    Estimated savings use an assumed manual baseline for successful runs and subtract
+    measured runtime for all eligible runs. Guided templates have no time estimate.
+    Run success records recipe execution. Task outcomes need separate verification.
     """
     now = now or datetime.now().astimezone()
     today = now.date()
@@ -1286,14 +1295,18 @@ def report_metrics(runs: list[dict], days: int = 7, manual_minutes: float = 6.0,
     failed = total - ok_count
     error_rate = (failed / total * 100.0) if total else 0.0
     auto_seconds = sum(r["duration"] for r in parsed)
-    manual_seconds = ok_count * manual_minutes * 60.0
-    saved_seconds = max(0.0, manual_seconds - auto_seconds)
+    estimated_runs = [r for r in parsed if r["recipe"] not in GUIDED_TEMPLATE_RECIPES]
+    estimated_ok = sum(1 for r in estimated_runs if r["ok"])
+    estimated_run_seconds = sum(r["duration"] for r in estimated_runs)
+    manual_seconds = estimated_ok * manual_minutes * 60.0
+    saved_seconds = manual_seconds - estimated_run_seconds
 
     week = [r for r in parsed if r["day"] in daily]
     week_ok = sum(1 for r in week if r["ok"])
-    week_auto = sum(r["duration"] for r in week)
-    week_manual = week_ok * manual_minutes * 60.0
-    week_saved = max(0.0, week_manual - week_auto)
+    week_estimated = [r for r in estimated_runs if r["day"] in daily]
+    week_auto = sum(r["duration"] for r in week_estimated)
+    week_manual = sum(1 for r in week_estimated if r["ok"]) * manual_minutes * 60.0
+    week_saved = week_manual - week_auto
     checks_per_day = len(week) / float(days) if days else 0.0
 
     recipes: dict[str, dict] = {}
@@ -1307,7 +1320,8 @@ def report_metrics(runs: list[dict], days: int = 7, manual_minutes: float = 6.0,
     for row in recipes.values():
         row["error_rate"] = (row["failed"] / row["runs"] * 100.0) if row["runs"] else 0.0
         row["avg_seconds"] = row["seconds"] / row["runs"] if row["runs"] else 0.0
-        row["saved_seconds"] = max(0.0, row["ok"] * manual_minutes * 60.0 - row["seconds"])
+        row["saved_seconds"] = (None if row["recipe"] in GUIDED_TEMPLATE_RECIPES
+                                else row["ok"] * manual_minutes * 60.0 - row["seconds"])
         recipe_rows.append(row)
     recipe_rows.sort(key=lambda r: (-r["runs"], r["recipe"]))
 
@@ -1316,6 +1330,8 @@ def report_metrics(runs: list[dict], days: int = 7, manual_minutes: float = 6.0,
         "days": days, "manual_minutes": manual_minutes,
         "total": total, "ok": ok_count, "failed": failed, "error_rate": error_rate,
         "auto_seconds": auto_seconds, "manual_seconds": manual_seconds, "saved_seconds": saved_seconds,
+        "estimated_runs": len(estimated_runs), "estimated_ok": estimated_ok,
+        "estimated_run_seconds": estimated_run_seconds, "week_estimated_runs": len(week_estimated),
         "avg_seconds": (auto_seconds / total) if total else 0.0,
         "checks_per_day": checks_per_day, "week_total": len(week), "week_ok": week_ok,
         "week_failed": len(week) - week_ok, "week_saved_seconds": week_saved,
@@ -1377,34 +1393,40 @@ def render_report(metrics: dict, client: str | None = None, title: str | None = 
     when = generated or m.get("generated") or datetime.now().astimezone()
     stamp = when.strftime("%b %-d, %Y · %H:%M") if sys.platform != "win32" else when.strftime("%b %d, %Y · %H:%M")
 
+    lead = "Run transcripts show which recipe steps succeeded. Task outcomes need separate verification."
     if client:
         doc_title = title or f"Evil Twin Studio — Scoreboard for {client}"
         headline = f"Prepared for <em>{esc(client)}</em>."
-        lead = ("Every check Evil Twin ran for you, counted straight from its run transcripts: "
-                "how much it did, how much time it gave back, and where it slipped.")
         badge = f"Studio pilot · {_period_label(m)}"
-        description = (f"Evil Twin Studio scoreboard for {client} — checks per day, hours saved, "
-                       "error rate and a seven-day trend, from the run transcripts.")
+        description = f"Evil Twin Studio scoreboard for {client} — run history and time savings estimates."
         og_title = f"Evil Twin Studio — Scoreboard for {client}"
     else:
         doc_title = title or "Evil Twin Studio — Scoreboard"
         headline = "Studio <em>scoreboard</em>."
-        lead = ("Checks per day, hours saved, error rate and the last seven days — computed from the "
-                "run transcripts in $EVILTWIN_STATE/runs. Pass --client to brand it for a customer.")
         badge = f"Internal · {_period_label(m)}"
-        description = ("Evil Twin Studio scoreboard — checks per day, hours saved, error rate and a "
-                       "seven-day trend, from the run transcripts.")
+        description = "Evil Twin Studio scoreboard — run history and time savings estimates."
         og_title = doc_title
 
     manual = m["manual_minutes"]
     checks_per_day = f"{m['checks_per_day']:.1f}"
     saved_hours = _fmt_hours(m["saved_seconds"])
-    after_hours = _fmt_hours(m["auto_seconds"])
+    after_hours = _fmt_hours(m["estimated_run_seconds"])
     before_hours = _fmt_hours(m["manual_seconds"])
     error_rate = f"{m['error_rate']:.1f}"
-    week_saved = _fmt_hours(m["week_saved_seconds"])
+    estimate = f"{saved_hours} h" if m["estimated_runs"] else "—"
+    week_estimate = (f"{_fmt_hours(m['week_saved_seconds'])} h estimated savings"
+                     if m["week_estimated_runs"] else "no time estimate")
+    estimate_details = "No time estimate for guided templates."
+    if m["estimated_runs"]:
+        estimate_details = (
+            f"{m['estimated_ok']} successful runs × {manual:g} minutes gives an assumed "
+            f"manual baseline of {before_hours} h. The {m['estimated_runs']} eligible runs, "
+            f"including failures, logged {after_hours} h of runtime. Guided templates are excluded."
+        )
+    elif not m["total"]:
+        estimate_details = "Time estimates appear once an eligible workflow runs."
 
-    # 7-day bars
+    # Daily run bars
     bars = []
     peak = max(m["daily_max"], 1)
     for bucket in m["daily"]:
@@ -1422,28 +1444,31 @@ def render_report(metrics: dict, client: str | None = None, title: str | None = 
         bars.append(
             '<div class="day">'
             f'<span class="day__count">{bucket["checks"]}</span>'
-            f'<div class="day__track" title="{bucket["checks"]} checks · {bucket["ok"]} ok · {bucket["failed"]} failed">'
+            f'<div class="day__track" title="{bucket["checks"]} runs · {bucket["ok"]} succeeded · {bucket["failed"]} failed">'
             + "".join(segments) + "</div>"
             f'<span class="day__label">{weekday}</span><span class="day__date">{date_label}</span>'
             "</div>"
         )
 
     if m["recipes"]:
-        recipe_rows = "".join(
-            "<tr>"
-            f'<td>{esc(row["title"])}<br><span class="mono muted">{esc(row["recipe"])}</span></td>'
-            f'<td class="tabular num">{row["runs"]}</td>'
-            f'<td class="tabular num">{row["ok"]} / {row["runs"]}</td>'
-            f'<td class="tabular num">{row["error_rate"]:.1f}%</td>'
-            f'<td class="tabular num">{_fmt_duration(row["avg_seconds"])}</td>'
-            f'<td class="tabular num">{_fmt_hours(row["saved_seconds"])} h</td>'
-            "</tr>"
-            for row in m["recipes"]
-        )
+        recipe_rows = []
+        for row in m["recipes"]:
+            savings = row["saved_seconds"]
+            savings_text = "—" if savings is None else f"{_fmt_hours(savings)} h"
+            recipe_rows.append(
+                "<tr>"
+                f'<td>{esc(row["title"])}<br><span class="mono muted">{esc(row["recipe"])}</span></td>'
+                f'<td class="tabular num">{row["runs"]}</td>'
+                f'<td class="tabular num">{row["ok"]} / {row["runs"]}</td>'
+                f'<td class="tabular num">{row["error_rate"]:.1f}%</td>'
+                f'<td class="tabular num">{_fmt_duration(row["avg_seconds"])}</td>'
+                f'<td class="tabular num">{savings_text}</td>'
+                "</tr>"
+            )
         recipes_block = (
             '<div class="table-wrap"><table class="table"><thead><tr>'
-            "<th>Workflow</th><th class=\"num\">Runs</th><th class=\"num\">Passed</th><th class=\"num\">Error rate</th><th class=\"num\">Avg run</th><th class=\"num\">Hours saved</th>"
-            f"</tr></thead><tbody>{recipe_rows}</tbody></table></div>"
+            "<th>Workflow</th><th class=\"num\">Runs</th><th class=\"num\">Successful runs</th><th class=\"num\">Error rate</th><th class=\"num\">Avg run</th><th class=\"num\">Estimated savings</th>"
+            f"</tr></thead><tbody>{''.join(recipe_rows)}</tbody></table></div>"
         )
     else:
         recipes_block = ('<div class="card card--flat"><p class="card__text">No workflows have run yet. '
@@ -1455,7 +1480,7 @@ def render_report(metrics: dict, client: str | None = None, title: str | None = 
         for r in m["recent"]:
             started = r["started"]
             when_text = started.strftime("%b %d · %H:%M") if started else "—"
-            status = ('<span class="badge badge--accent"><span class="badge__dot"></span>passed</span>' if r["ok"]
+            status = ('<span class="badge badge--accent"><span class="badge__dot"></span>succeeded</span>' if r["ok"]
                       else '<span class="badge">failed</span>')
             recent_rows.append(
                 "<tr>"
@@ -1468,7 +1493,7 @@ def render_report(metrics: dict, client: str | None = None, title: str | None = 
             )
         recent_block = (
             '<div class="table-wrap"><table class="table"><thead><tr>'
-            "<th>Started</th><th>Workflow</th><th>Result</th><th class=\"num\">Steps</th><th class=\"num\">Duration</th>"
+            "<th>Started</th><th>Workflow</th><th>Run status</th><th class=\"num\">Steps</th><th class=\"num\">Duration</th>"
             f"</tr></thead><tbody>{''.join(recent_rows)}</tbody></table></div>"
         )
     else:
@@ -1476,12 +1501,12 @@ def render_report(metrics: dict, client: str | None = None, title: str | None = 
                         'Evil Twin saves a transcript for every run, and this page is rebuilt from them.</p></div>')
 
     if m["total"]:
-        week_note = (f"{m['week_total']} checks in the last {m['days']} days "
-                     f"({m['week_ok']} passed, {m['week_failed']} failed) — {week_saved} h saved this week.")
-        close_lead = ("Keep this page with the pilot review. Every number above comes from a transcript, "
-                      "so it can be re-run at any time.")
+        week_note = (f"{m['week_total']} runs in the last {m['days']} days "
+                     f"({m['week_ok']} succeeded, {m['week_failed']} failed) · {week_estimate}.")
+        close_lead = ("Keep this page with the pilot review. Run figures come from transcripts, "
+                      "and the time estimate uses the manual baseline shown above.")
     else:
-        week_note = f"No checks in the last {m['days']} days yet."
+        week_note = f"No runs in the last {m['days']} days yet."
         close_lead = "The scoreboard starts counting the first time a scheduled recipe runs."
 
     og_url = og_image or REPORT_OG_URL
@@ -1515,7 +1540,7 @@ def render_report(metrics: dict, client: str | None = None, title: str | None = 
   <meta property="og:image" content="{esc(og_url)}">
   <meta property="og:image:width" content="{REPORT_OG_SIZE[0]}">
   <meta property="og:image:height" content="{REPORT_OG_SIZE[1]}">
-  <meta property="og:image:alt" content="Evil Twin Studio scoreboard — checks per day, hours saved, error rate">
+  <meta property="og:image:alt" content="Evil Twin Studio scoreboard">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{esc(og_title)}">
   <meta name="twitter:description" content="{esc(description)}">
@@ -1543,8 +1568,8 @@ def render_report(metrics: dict, client: str | None = None, title: str | None = 
           Evil Twin <span>Studio</span>
         </a>
         <nav class="nav__links" aria-label="Sections">
-          <a class="nav__link" href="#week">7-day</a>
-          <a class="nav__link" href="#before-after">Before / after</a>
+          <a class="nav__link" href="#week">{m['days']}-day</a>
+          <a class="nav__link" href="#before-after">Time estimate</a>
           <a class="nav__link" href="#recipes">Workflows</a>
           <a class="nav__link" href="#runs">Runs</a>
         </nav>
@@ -1571,11 +1596,11 @@ def render_report(metrics: dict, client: str | None = None, title: str | None = 
         <div class="stats">
           <div class="stat">
             <p class="stat__value tabular" data-count="{m['checks_per_day']:.1f}" data-decimals="1">{checks_per_day}</p>
-            <p class="stat__label">Checks per day · {m['days']}-day average</p>
+            <p class="stat__label">Runs per day · {m['days']}-day average</p>
           </div>
           <div class="stat">
-            <p class="stat__value tabular" data-count="{m['saved_seconds'] / 3600.0:.1f}" data-decimals="1" data-suffix=" h">{saved_hours} h</p>
-            <p class="stat__label">Hours saved · {before_hours} h manual − {after_hours} h machine</p>
+            <p class="stat__value tabular">{estimate}</p>
+            <p class="stat__label">Estimated time savings</p>
           </div>
           <div class="stat">
             <p class="stat__value tabular" data-count="{m['error_rate']:.1f}" data-decimals="1" data-suffix="%">{error_rate}%</p>
@@ -1583,7 +1608,7 @@ def render_report(metrics: dict, client: str | None = None, title: str | None = 
           </div>
           <div class="stat">
             <p class="stat__value tabular" data-count="{m['total']}">{m['total']}</p>
-            <p class="stat__label">Checks automated · every run kept on record</p>
+            <p class="stat__label">Workflow runs recorded</p>
           </div>
         </div>
       </div>
@@ -1593,15 +1618,15 @@ def render_report(metrics: dict, client: str | None = None, title: str | None = 
       <div class="container">
         <div class="section__head">
           <p class="eyebrow">01 — Last {m['days']} days</p>
-          <h2 class="headline">Checks <em>per day</em>.</h2>
+          <h2 class="headline">Runs <em>per day</em>.</h2>
           <p class="lead">{esc(week_note)}</p>
         </div>
         <div class="card" data-reveal>
-          <div class="weekchart" role="img" aria-label="Checks per day over the last {m['days']} days">
+          <div class="weekchart" role="img" aria-label="Runs per day over the last {m['days']} days">
             {''.join(bars)}
           </div>
           <div class="legend">
-            <span><i></i>Passed</span>
+            <span><i></i>Succeeded</span>
             <span><i class="bad"></i>Failed</span>
             <span class="mono">peak {m['daily_max']} / day</span>
           </div>
@@ -1612,29 +1637,9 @@ def render_report(metrics: dict, client: str | None = None, title: str | None = 
     <section class="section" id="before-after">
       <div class="container">
         <div class="section__head">
-          <p class="eyebrow">02 — Before / after</p>
-          <h2 class="headline">Same checks, <em>less desk time</em>.</h2>
-          <p class="lead">Before is what the work costs by hand at {manual:g} minutes a check. After is the measured machine time from the transcripts — the pointer stays free for whoever is at the Mac.</p>
-        </div>
-        <div class="bento" data-stagger>
-          <article class="card bento__item" data-reveal>
-            <p class="card__meta">Before · manual</p>
-            <p class="stat__value tabular" style="font-size:var(--text-4xl);margin-block:var(--sp-3)">{before_hours} h</p>
-            <p class="card__text">{m['ok']} of {m['total']} checks passed × {manual:g} min — someone doing each check by hand.</p>
-            <p class="card__meta">{m['total']} checks in the period</p>
-          </article>
-          <article class="card bento__item" data-reveal>
-            <p class="card__meta">After · Evil Twin</p>
-            <p class="stat__value tabular" style="font-size:var(--text-4xl);margin-block:var(--sp-3)">{after_hours} h</p>
-            <p class="card__text">Machine time across {m['total']} runs · {esc(_fmt_duration(m['avg_seconds']))} average per check · {m['failed']} failed.</p>
-            <p class="card__meta">background input · pointer untouched</p>
-          </article>
-          <article class="card bento__item" data-reveal>
-            <p class="card__meta">Hours back</p>
-            <p class="stat__value tabular accent-text" style="font-size:var(--text-4xl);margin-block:var(--sp-3)">{saved_hours} h</p>
-            <p class="card__text">Saved over the period · {week_saved} h over the last {m['days']} days · error rate {error_rate}%.</p>
-            <p class="card__meta">human time back</p>
-          </article>
+          <p class="eyebrow">02 — Time estimate</p>
+          <h2 class="headline">Estimated <em>time savings</em>.</h2>
+          <p class="lead">{estimate_details}</p>
         </div>
       </div>
     </section>
@@ -1644,7 +1649,7 @@ def render_report(metrics: dict, client: str | None = None, title: str | None = 
         <div class="section__head">
           <p class="eyebrow">03 — By workflow</p>
           <h2 class="headline">Every recipe <em>on the board</em>.</h2>
-          <p class="lead">Each row is one recipe from the transcripts, with its own pass rate and measured run time.</p>
+          <p class="lead">Each row is one recipe from the transcripts, with its own run success rate and measured runtime.</p>
         </div>
         {recipes_block}
       </div>
@@ -1707,8 +1712,10 @@ def cmd_report(args) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(document)
     who = f" for {client}" if client else ""
-    print(f"eviltwin: scoreboard{who} — {metrics['total']} checks, {metrics['failed']} failed, "
-          f"{_fmt_hours(metrics['saved_seconds'])} h saved → {out}")
+    estimate = (f"{_fmt_hours(metrics['saved_seconds'])} h estimated savings"
+                if metrics["estimated_runs"] else "no time estimate")
+    print(f"eviltwin: scoreboard{who} — {metrics['total']} runs, {metrics['failed']} failed, "
+          f"{estimate} → {out}")
     return 0
 
 
@@ -1935,9 +1942,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="client-facing report; optional client name (e.g. --client \"Smile Dental\")")
     rp.add_argument("--out", default="report.html", help="write the HTML here (default: report.html)")
     rp.add_argument("--runs", help="folder of run transcripts (default: $EVILTWIN_STATE/runs)")
-    rp.add_argument("--days", type=int, default=7, help="days in the bar chart and checks/day average (default: 7)")
+    rp.add_argument("--days", type=int, default=7, help="days in the bar chart and runs/day average (default: 7)")
     rp.add_argument("--manual-minutes", type=float, default=6.0,
-                    help="minutes a person needs per check without Evil Twin (default: 6)")
+                    help="assumed manual minutes per successful eligible run (default: 6)")
     rp.add_argument("--title", help="override the page title")
     rp.add_argument("--og-image", help="absolute URL for the social preview image (og:image / twitter:image)")
     rp.set_defaults(func=cmd_report)
