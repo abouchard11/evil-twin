@@ -1,0 +1,35 @@
+name: Mac installer
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['mac/**', 'bin/eviltwin', 'tests/test_phone_setup.py', '.github/workflows/mac-installer.yml']
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -p test_phone_setup.py
+      - name: Type-check QR window
+        run: |
+          python - <<'PY'
+          import ast, pathlib
+          tree = ast.parse(pathlib.Path('bin/eviltwin').read_text())
+          fn = next(n for n in tree.body if getattr(n, 'name', '') == 'show_qr')
+          code = next(n.value.value for n in fn.body if isinstance(n, ast.Assign) and n.targets[0].id == 'swift')
+          pathlib.Path('qr.swift').write_text(code)
+          PY
+          swiftc -typecheck qr.swift
+      - run: bash mac/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EvilTwin-Mac-test-build
+          path: dist/EvilTwin-Installer.zip
+          if-no-files-found: error
