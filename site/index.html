@@ -5,6 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Evil Twin — your agent uses your Mac while you keep using it</title>
 <meta name="description" content="An open-source macOS agent that clicks, types and solves real reCAPTCHAs in the background — your pointer never moves. Free core, Pro license, done-for-you Studio.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z' fill='%234F8CFF' stroke='%23EAF2FF' stroke-width='6' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Evil Twin">
+<meta property="og:title" content="Evil Twin — your agent uses your Mac while you keep using it">
+<meta property="og:description" content="Clicks, types and solves real reCAPTCHAs in the background. Your pointer never moves. MIT core, macOS.">
+<meta property="og:url" content="https://evil-twin-lilac.vercel.app/">
+<meta property="og:image" content="https://evil-twin-lilac.vercel.app/assets/social-card.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Evil Twin — your agent uses your Mac while you keep using it">
+<meta name="twitter:description" content="Clicks, types and solves real reCAPTCHAs in the background. Your pointer never moves. MIT core, macOS.">
+<meta name="twitter:image" content="https://evil-twin-lilac.vercel.app/assets/social-card.png">
 <style>
 :root{
   color-scheme:dark;
@@ -96,6 +110,38 @@ pre{max-width:100%}
 @media(max-width:640px){nav .wrap{gap:12px}nav a.n:not(.keep){display:none}header.hero{padding:44px 0 32px}}
 .tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .tblwrap table{min-width:560px}
+/* hero: live captcha demo beside the headline */
+.hero-top{display:grid;grid-template-columns:1.12fr .88fr;gap:34px;align-items:center}
+.hero-top>div{min-width:0}
+@media(max-width:880px){.hero-top{grid-template-columns:1fr;gap:24px}}
+.cap{position:relative;background:#131313;border:1px solid #2a2a2a;border-radius:10px;padding:14px;width:100%;max-width:360px;margin-left:auto;box-shadow:0 30px 80px -40px rgba(79,140,255,.38),0 10px 40px -20px rgba(0,0,0,.9);user-select:none}
+@media(max-width:880px){.cap{margin:0 auto}}
+.cap-row{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#1b1b1b;border:1px solid #2e2e2e;border-radius:6px}
+.cap-row .chk{width:22px;height:22px;border:1px solid #8a8a8a;border-radius:3px;background:#141414;display:inline-flex;align-items:center;justify-content:center;flex:none;transition:border-color .2s,background .2s}
+.cap-row .chk.on{border-color:var(--ok);background:rgba(74,222,128,.14)}
+.cap-row .chk.on::after{content:"✓";color:var(--ok);font-weight:700;font-size:15px;line-height:1}
+.cap-row .rl{color:#d8d8d8}
+.cap-row .rc{margin-left:auto;text-align:right;font-size:9.5px;line-height:1.15;color:#9a9a9a}
+.cap-row .rc b{display:block;color:#c9c9c9;font-weight:600;letter-spacing:.03em}
+.cap-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:8px;opacity:0;transform:scale(.97);transition:opacity .35s,transform .35s}
+.cap-grid.show{opacity:1;transform:none}
+.tile{position:relative;aspect-ratio:1/1;background:linear-gradient(135deg,#2b2f36,#181b20);border:1px solid #333;border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:22px;transition:transform .18s,border-color .2s}
+.tile.on{border-color:#fff;transform:scale(.9)}
+.tile .ok{position:absolute;top:1px;left:3px;font-size:10px;color:#4F8CFF;display:none}
+.tile.on .ok{display:block}
+.cap-verify{margin-top:8px;width:100%;height:34px;border:0;border-radius:4px;background:#1a4fd6;color:#fff;font-weight:600;font-size:12.5px;letter-spacing:.02em;transition:background .25s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
+.cap-verify.done{background:#1f8f4d}
+.cap-cursor{position:absolute;left:0;top:0;width:22px;height:22px;pointer-events:none;transition:left .42s cubic-bezier(.3,1.25,.5,1),top .42s cubic-bezier(.3,1.25,.5,1);filter:drop-shadow(0 2px 6px rgba(0,0,0,.65));z-index:3}
+.cap-cursor svg{display:block;width:100%;height:100%}
+.cap-cursor .rip{position:absolute;left:-9px;top:-9px;width:40px;height:40px;border-radius:50%;border:2px solid rgba(79,140,255,.9);opacity:0}
+.cap-cursor.tap .rip{animation:rip .45s ease-out}
+@keyframes rip{0%{opacity:.9;transform:scale(.3)}100%{opacity:0;transform:scale(1.25)}}
+@media(prefers-reduced-motion:reduce){.cap-cursor{transition:none}}
+/* copyable command strip */
+.cmdwrap{display:flex;align-items:stretch;gap:8px;max-width:100%;margin-bottom:14px}
+.cmdwrap .cmd{flex:1;min-width:0;margin:0}
+.copy{border:1px solid var(--line);background:#111;color:var(--mut);border-radius:9px;padding:0 11px;font:11px var(--mono);cursor:pointer;white-space:nowrap;transition:color .15s,border-color .15s}
+.copy:hover{color:var(--fg);border-color:#3f3f3f}
 </style>
 </head>
 <body>
@@ -117,23 +163,49 @@ pre{max-width:100%}
 
 <header class="hero" id="top">
   <div class="wrap">
-    <div class="eyebrow"><i></i> MIT · macOS · open source core</div>
-    <h1>Your agent uses your Mac while you <em>keep using it.</em></h1>
-    <p class="lead">Evil Twin clicks, types and solves real reCAPTCHAs in the background. Clicks go to the target app, so your pointer stays where you left it. A blue second cursor shows the work.</p>
-    <div class="actions">
-      <a class="btn pri" href="https://github.com/abouchard11/evil-twin" target="_blank" rel="noopener">Star on GitHub</a>
-      <a class="btn" href="#pricing">See pricing</a>
-      <div class="cmd"><span class="p">$</span> git clone https://github.com/abouchard11/evil-twin && cd evil-twin && ./install.sh</div>
+    <div class="hero-top">
+      <div>
+        <div class="eyebrow"><i></i> MIT · macOS · open source core</div>
+        <h1>Your agent uses your Mac while you <em>keep using it.</em></h1>
+        <p class="lead">Evil Twin clicks, types and solves real reCAPTCHAs in the background. Clicks go to the target app, so your pointer stays where you left it. A blue second cursor shows the work.</p>
+        <div class="actions">
+          <a class="btn pri" href="https://github.com/abouchard11/evil-twin" target="_blank" rel="noopener">Star on GitHub</a>
+          <a class="btn" href="#pricing">See pricing</a>
+        </div>
+        <div class="cmdwrap">
+          <div class="cmd"><span class="p">$</span> git clone https://github.com/abouchard11/evil-twin &amp;&amp; cd evil-twin &amp;&amp; ./install.sh</div>
+          <button class="copy" type="button" data-copy="git clone https://github.com/abouchard11/evil-twin && cd evil-twin && ./install.sh" aria-label="Copy the install command">copy</button>
+        </div>
+      </div>
+
+      <div class="cap" id="cap" role="img" aria-label="Animated demo: the blue Evil Twin cursor ticks the reCAPTCHA checkbox, selects the bicycle squares, then clicks VERIFY.">
+        <div class="cap-row"><span class="chk" id="chk"></span><span class="rl">I'm not a robot</span><span class="rc"><b>reCAPTCHA</b>Evil Twin demo</span></div>
+        <div class="cap-grid" id="capGrid">
+          <div class="tile">🚲<span class="ok">✓</span></div>
+          <div class="tile">🗽<span class="ok">✓</span></div>
+          <div class="tile">🚲<span class="ok">✓</span></div>
+          <div class="tile">🚗<span class="ok">✓</span></div>
+          <div class="tile">🚲<span class="ok">✓</span></div>
+          <div class="tile">🚌<span class="ok">✓</span></div>
+          <div class="tile">🚲<span class="ok">✓</span></div>
+          <div class="tile">🚕<span class="ok">✓</span></div>
+          <div class="tile">🚲<span class="ok">✓</span></div>
+        </div>
+        <button class="cap-verify" id="capVerify" type="button" tabindex="-1">VERIFY</button>
+        <span class="cap-cursor" id="capCursor"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M18 6 L18 88 L38 68 L52 98 L66 91 L52 61 L80 61 Z" fill="#4F8CFF" stroke="#EAF2FF" stroke-width="7" stroke-linejoin="round"/></svg><i class="rip"></i></span>
+      </div>
     </div>
+
     <div class="badges">
       <span class="badge">pointer delta 0 px</span>
       <span class="badge">reCAPTCHA v2: passed</span>
+      <span class="badge">21 unit tests · 9 live</span>
       <span class="badge">Hermes · Claude Code · Codex</span>
       <span class="badge">Freefall · cua-driver · MIT</span>
     </div>
     <p class="small muted" style="margin-top:12px">Dental office? <a class="link" href="#studio">Studio sets it up at your front desk.</a></p>
     <figure class="hero-shot">
-      <img src="../assets/evil-twin.gif" alt="The Evil Twin cursor solving a reCAPTCHA in Chrome while the real pointer keeps typing in a text window">
+      <video src="../assets/evil-twin.mp4" poster="../assets/poster.png" autoplay muted loop playsinline preload="metadata"></video>
       <figcaption>Left: Chrome and the blue Evil Twin cursor solving a real reCAPTCHA v2. Right: the same Mac, where the owner keeps typing. The pointer never moves. <a class="link" href="../assets/evil-twin.mp4">60 s MP4</a></figcaption>
     </figure>
   </div>
@@ -298,5 +370,66 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
   </div>
 </footer>
 
+<script>
+(function(){
+  var cap = document.getElementById('cap'); if(!cap) return;
+  var chk = document.getElementById('chk'), grid = document.getElementById('capGrid'),
+      verify = document.getElementById('capVerify'), cursor = document.getElementById('capCursor');
+  var tiles = [].slice.call(grid.querySelectorAll('.tile'));
+  var picks = [0, 2, 4, 6, 8];
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function doneState(){
+    chk.classList.add('on'); grid.classList.add('show');
+    picks.forEach(function(i){ tiles[i].classList.add('on'); });
+    verify.classList.add('done'); verify.textContent = 'Verification Success... Hooray!';
+  }
+  if(reduce){ doneState(); return; }
+
+  function wait(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+  function move(el){
+    var r = cap.getBoundingClientRect(), b = el.getBoundingClientRect();
+    cursor.style.left = (b.left - r.left + b.width / 2 - 5) + 'px';
+    cursor.style.top = (b.top - r.top + b.height / 2 - 5) + 'px';
+  }
+  function tap(el){
+    cursor.classList.remove('tap'); void cursor.offsetWidth; cursor.classList.add('tap');
+    if(el === verify) verify.textContent = 'Verifying\u2026';
+    el.classList.add('on');
+  }
+  function reset(){
+    chk.classList.remove('on');
+    tiles.forEach(function(t){ t.classList.remove('on'); });
+    grid.classList.remove('show');
+    verify.classList.remove('done'); verify.textContent = 'VERIFY';
+  }
+  (function loop(){
+    reset();
+    move(chk);
+    wait(900).then(function(){ tap(chk); return wait(480); })
+      .then(function(){ grid.classList.add('show'); return wait(650); })
+      .then(function(){
+        return picks.reduce(function(p, i){
+          return p.then(function(){ move(tiles[i]); return wait(420); })
+                  .then(function(){ tap(tiles[i]); return wait(170); });
+        }, Promise.resolve());
+      })
+      .then(function(){ move(verify); return wait(420); })
+      .then(function(){ tap(verify); return wait(650); })
+      .then(function(){ verify.classList.add('done'); verify.textContent = 'Verification Success... Hooray!'; return wait(2800); })
+      .then(loop);
+  })();
+
+  [].forEach.call(document.querySelectorAll('.copy'), function(b){
+    b.addEventListener('click', function(){
+      var t = b.getAttribute('data-copy') || '';
+      function ok(){ b.textContent = 'copied'; setTimeout(function(){ b.textContent = 'copy'; }, 1400); }
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(t).then(ok, function(){ b.textContent = 'select it'; });
+      } else { b.textContent = 'select it'; }
+    });
+  });
+})();
+</script>
 </body>
 </html>
