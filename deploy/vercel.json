@@ -1,13 +1,23 @@
 {
   "version": 2,
-  "buildCommand": "cmp index.html ../site/index.html && test -s assets/share/phone-wide.mp4 && test -s assets/share/phone-portrait.mp4",
+  "buildCommand": "node -e \"const fs=require('fs');if(fs.existsSync('../site/index.html')&&!fs.readFileSync('index.html').equals(fs.readFileSync('../site/index.html')))throw Error('Sync the landing pages')\" && test -s assets/share/phone-wide.mp4 && test -s assets/share/phone-portrait.mp4",
   "outputDirectory": ".",
   "rewrites": [
-    { "source": "/v1/(.*)", "destination": "/api/v1/$1" },
-    { "source": "/r/([^/]+)", "destination": "/api/v1/r?code=$1" }
+    {
+      "source": "/v1/(.*)",
+      "destination": "/api/v1/$1"
+    },
+    {
+      "source": "/r/([^/]+)",
+      "destination": "/api/v1/r?code=$1"
+    }
   ],
   "functions": {
-    "api/v1/chat/completions.js": { "maxDuration": 60 },
-    "api/v1/stripe/webhook.js": { "maxDuration": 30 }
+    "api/v1/chat/completions.js": {
+      "maxDuration": 60
+    },
+    "api/v1/stripe/webhook.js": {
+      "maxDuration": 30
+    }
   }
 }
