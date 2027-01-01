@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-accent="tide">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evil Twin Pro — Account</title>
+  <meta name="description" content="Your Evil Twin Pro account: licence key, Vision solves usage, and recipe pack downloads.">
+  <meta name="theme-color" content="#0A0A0B">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230B1220'/%3E%3Cpath d='M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z' fill='none' stroke='%23B8C7E0' stroke-width='7' stroke-linejoin='round'/%3E%3Cg transform='translate(8,2)'%3E%3Cpath d='M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z' fill='%234F8CFF' stroke='%23EAF2FF' stroke-width='6' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Evil Twin">
+  <meta property="og:title" content="Evil Twin Pro — Account">
+  <meta property="og:description" content="Licence key, Vision solves usage, and recipe pack downloads in one place.">
+  <meta property="og:url" content="https://eviltwin.midnightdev.dev/account.html">
+  <meta property="og:image" content="https://eviltwin.midnightdev.dev/assets/social-card.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Evil Twin Pro — Account">
+  <meta name="twitter:description" content="Licence key, Vision solves usage, and recipe pack downloads in one place.">
+  <meta name="twitter:image" content="https://eviltwin.midnightdev.dev/assets/social-card.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,400..700;1,400..700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>(function(){try{var d=document.documentElement,t=localStorage.getItem('armature-theme');if(t)d.setAttribute('data-theme',t);var a=localStorage.getItem('armature-accent');if(a)d.setAttribute('data-accent',a);d.classList.add('js')}catch(e){document.documentElement.classList.add('js')}})();</script>
+  <!-- Armature v1.0.0 (MIT) — vendored copy in report/armature/; paths resolve from site/ and from the deployed root -->
+  <link rel="stylesheet" href="../report/armature/tokens.css">
+  <link rel="stylesheet" href="../report/armature/base.css">
+  <link rel="stylesheet" href="../report/armature/components.css">
+  <link rel="stylesheet" href="../report/armature/effects.css">
+  <script src="../report/armature/armature.js" defer></script>
+  <style>
+    /* Page-level only — account-specific pieces, all built from Armature tokens. */
+    .acct-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:var(--sp-4);align-items:start}
+    @media (max-width:820px){.acct-grid{grid-template-columns:1fr}}
+    .keyline{font-family:var(--font-mono);font-size:clamp(1.05rem,2.4vw,1.45rem);letter-spacing:.04em;color:var(--ink);word-break:break-all;line-height:1.35}
+    .keyline.is-masked{letter-spacing:.1em;color:var(--ink-2)}
+    .key-actions{display:flex;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-4)}
+    #usage .meter{margin-block:var(--sp-4)}
+    .usage-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-4);flex-wrap:wrap}
+    .usage-big{font-size:var(--text-4xl);font-weight:600;letter-spacing:var(--tracking-display);line-height:1;font-variant-numeric:tabular-nums}
+    .usage-big small{font-size:var(--text-base);font-weight:400;letter-spacing:0;color:var(--ink-3);font-family:var(--font-mono)}
+    .usage-meta{display:flex;justify-content:space-between;gap:var(--sp-3);flex-wrap:wrap;font-size:var(--text-sm);color:var(--ink-3)}
+    .usage-bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--sp-2);align-items:end;height:120px;margin-top:var(--sp-6);padding-top:var(--sp-4);border-top:1px solid var(--line)}
+    .ubar{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px;height:100%;min-width:0}
+    .ubar__track{width:100%;max-width:2.2rem;flex:1;display:flex;flex-direction:column;justify-content:flex-end;border-bottom:1px solid var(--line-2);padding-bottom:2px}
+    .ubar__fill{width:100%;background:var(--accent-hi);border-radius:var(--radius-xs) var(--radius-xs) 0 0;min-height:2px}
+    .ubar__fill.is-zero{background:var(--line);min-height:2px}
+    .ubar__n{font-family:var(--font-mono);font-size:10.5px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+    .ubar__d{font-family:var(--font-mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+    @media (max-width:720px){.ubar__d{display:none}}
+    .plan-rows{display:flex;flex-direction:column;gap:var(--sp-3);margin-top:var(--sp-4)}
+    .plan-row{display:flex;justify-content:space-between;gap:var(--sp-4);font-size:var(--text-sm);border-top:1px solid var(--line);padding-top:var(--sp-3)}
+    .plan-row span:first-child{color:var(--ink-3)}
+    .plan-row span:last-child{color:var(--ink-2);text-align:right}
+    .pack-name{font-weight:600;color:var(--ink)}
+    .pack-meta{font-family:var(--font-mono);font-size:11.5px;color:var(--ink-3);letter-spacing:.02em}
+    .state-card{max-width:36rem}
+    #packs .table td{vertical-align:middle}
+    #app .code pre{overflow-x:visible}
+    #app .code code{white-space:pre-wrap;overflow-wrap:anywhere}
+    #app .code__bar{flex-wrap:wrap;row-gap:var(--sp-2)}
+    #app .code__bar > span{min-width:0}
+    #app .code__copy{flex:none;width:auto;height:auto;font-size:var(--text-xs);padding:.45em .85em}
+    .nowrap{white-space:nowrap}
+    @media (max-width:520px){#state-badge .badge{white-space:normal;text-align:left;line-height:1.4;border-radius:var(--radius-md);padding:.5em .8em}}
+  </style>
+</head>
+<body>
+  <div class="scroll-progress" data-scroll-progress aria-hidden="true"></div>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-nav" data-nav>
+    <div class="container">
+      <div class="nav">
+        <a class="nav__brand" href="./index.html" aria-label="Evil Twin, home">
+          <svg class="nav__mark" viewBox="0 0 100 100" aria-hidden="true">
+            <path d="M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+            <circle cx="80" cy="18" r="8" fill="var(--accent-hi)"/>
+          </svg>
+          Evil Twin <span>Pro</span>
+        </a>
+        <nav class="nav__links" aria-label="Primary">
+          <a class="nav__link" href="#overview">Overview</a>
+          <a class="nav__link" href="#usage">Usage</a>
+          <a class="nav__link" href="#packs">Recipe packs</a>
+          <a class="nav__link" href="#faq">FAQ</a>
+        </nav>
+        <div class="nav__actions">
+          <a class="btn btn--secondary btn--sm" href="./index.html">Back to site</a>
+          <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle light and dark theme" aria-pressed="false">
+            <svg class="icon icon--sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41 1.41"/></svg>
+            <svg class="icon icon--moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z"/></svg>
+          </button>
+          <button class="nav__toggle icon-btn" type="button" data-nav-toggle aria-controls="nav-panel" aria-expanded="false" aria-label="Open menu"><span></span><span></span></button>
+        </div>
+      </div>
+    </div>
+    <div class="nav__panel" id="nav-panel" data-nav-panel>
+      <a class="nav__link" href="#overview">Overview</a>
+      <a class="nav__link" href="#usage">Usage</a>
+      <a class="nav__link" href="#packs">Recipe packs</a>
+      <a class="nav__link" href="#faq">FAQ</a>
+      <div class="btn-group" style="margin-top:var(--sp-4)">
+        <a class="btn btn--secondary btn--block" href="./index.html">Back to site</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="section section--top" id="overview">
+      <div class="container">
+        <div class="section__head">
+          <p class="eyebrow">Evil Twin Pro · Account</p>
+          <h1 class="headline">Your Pro <em>account</em>.</h1>
+          <p class="lead">One key for hosted Evil Twin Vision, the recipe packs and priority fixes — on one Mac.</p>
+          <p id="state-badge" hidden></p>
+        </div>
+
+        <div id="app" aria-live="polite">
+          <p class="muted">Loading your account…</p>
+        </div>
+        <noscript>
+          <div class="card card--flat">
+            <p class="card__text">This page needs JavaScript to show your key, usage and downloads. Your licence works without it: <span class="mono">eviltwin license activate &lt;key&gt;</span>.</p>
+          </div>
+        </noscript>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="container container--narrow">
+        <div class="section__head">
+          <p class="eyebrow">Questions</p>
+          <h2 class="headline">Pro, <em>answered</em>.</h2>
+        </div>
+        <div class="faq" data-accordion="single">
+          <details class="faq__item" open>
+            <summary class="faq__q">Where is my licence key?<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>It ships in your Stripe receipt email after checkout (it starts with <span class="mono">ET-PRO-</span>). Paste it above; this page keeps it only in this browser. Lost it? Email <a href="mailto:alex@midnightdev.dev?subject=Evil%20Twin%20Pro%20key">alex@midnightdev.dev</a>.</p></div>
+          </details>
+          <details class="faq__item">
+            <summary class="faq__q">How does the key activate?<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>Run <span class="mono">eviltwin license activate &lt;key&gt;</span> on the Mac. It writes <span class="mono">~/.config/eviltwin/license.json</span> (0600) and Evil Twin uses hosted Vision and the Pro packs from then on. One Mac per key; move it with <span class="mono">eviltwin license deactivate</span>.</p></div>
+          </details>
+          <details class="faq__item">
+            <summary class="faq__q">What is included each month?<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>Pro includes <strong>500 Vision solves a month</strong> on $19/mo or $190/yr, and <strong>250 a month</strong> on the $99/yr launch plan. Extra solves are $10 per 1,000 once the allowance is passed — billed through your Stripe subscription.</p></div>
+          </details>
+          <details class="faq__item">
+            <summary class="faq__q">Is hosted Evil Twin Vision live yet?<span class="faq__icon" aria-hidden="true"></span></summary>
+            <div class="faq__a"><p>It is rolling out with the licence keys. Until it answers, your Pro recipes still run with your own <span class="mono">EVIL_TWIN_VISION_*</span> key, and the recipe packs download from this page.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer__grid">
+        <div class="footer__brand">
+          <a class="nav__brand" href="./index.html" aria-label="Evil Twin home">
+            <svg class="nav__mark" viewBox="0 0 100 100" aria-hidden="true">
+              <path d="M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z" fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+              <circle cx="80" cy="18" r="8" fill="var(--accent-hi)"/>
+            </svg>
+            Evil Twin
+          </a>
+          <p class="footer__about">Your agent uses your Mac while you keep using it. MIT core, Pro Vision, done-for-you Studio.</p>
+        </div>
+        <div class="footer__col">
+          <p class="footer__label">Product</p>
+          <a href="./index.html">Home</a>
+          <a href="./index.html#pricing">Pricing</a>
+          <a href="https://github.com/abouchard11/evil-twin">GitHub</a>
+        </div>
+        <div class="footer__col">
+          <p class="footer__label">Support</p>
+          <a href="mailto:alex@midnightdev.dev">alex@midnightdev.dev</a>
+          <a href="https://calendly.com/alex-midnightdev/30min">Book 15 minutes</a>
+        </div>
+      </div>
+      <div class="footer__bottom">
+        <span>© <span data-year>2026</span> Evil Twin</span>
+        <span class="mono">Styled with <a href="https://armature.midnightdev.dev">Armature</a> · MIT</span>
+      </div>
+    </div>
+    <div class="footer__wordmark" aria-hidden="true">EVIL TWIN</div>
+  </footer>
+
+  <div class="grain" aria-hidden="true"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // Where the Pro account API lives once hosted Vision + licence keys ship.
+  // Contract: GET {API_BASE}/v1/account with "Authorization: Bearer <licence key>"
+  // -> see docs/PRO-ACCOUNT.md for the JSON shape.
+  var params = new URLSearchParams(location.search);
+  var API_BASE = (params.get('api') || 'https://api.eviltwin.midnightdev.dev').replace(/\/+$/, '');
+  var STORE_KEY = 'eviltwin.pro.key';
+  var app = document.getElementById('app');
+  var badge = document.getElementById('state-badge');
+  var revealed = false;
+  var state = { view: 'boot', data: null, key: '', error: '', demo: false };
+
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function store(key) { try { localStorage.setItem(STORE_KEY, key); } catch (e) {} }
+  function recall() { try { return localStorage.getItem(STORE_KEY) || ''; } catch (e) { return ''; } }
+  function forget() { try { localStorage.removeItem(STORE_KEY); } catch (e) {} }
+  function toast(msg) {
+    if (window.armature && window.armature.toast) window.armature.toast(msg);
+  }
+  function maskKey(key) {
+    var s = String(key || '');
+    if (s.length <= 8) return s;
+    if (s.indexOf('ET-PRO-') === 0) return 'ET-PRO-••••-••••-' + s.slice(-4);
+    return s.slice(0, 7) + '••••-••••-' + s.slice(-4);
+  }
+  function fmtNum(n) { return Number(n || 0).toLocaleString('en-US'); }
+  function packDownloadUrl(pack) {
+    if (pack.url) return pack.url;
+    var body = JSON.stringify({
+      name: pack.id, title: pack.name, version: pack.version || '1.0.0',
+      description: pack.summary || '', steps: []
+    }, null, 2);
+    return 'data:application/json;charset=utf-8,' + encodeURIComponent(body);
+  }
+
+  // Demo account: ?demo=1. The only place made-up numbers exist; labelled "Preview data".
+  var DEMO = {
+    key: 'ET-PRO-7K2M-9QXA-4T7F',
+    plan: 'Pro · launch yearly',
+    plan_note: '$99/yr launch price, first 100',
+    status: 'active',
+    renews: 'Dec 31, 2027',
+    email: 'frontdesk@smiledental.example',
+    billing_url: 'mailto:alex@midnightdev.dev?subject=Evil%20Twin%20Pro%20billing',
+    allowance: 250,
+    used: 84,
+    overage_per_1000: 10,
+    period_label: 'Dec 2026',
+    resets: 'Jan 1, 2027',
+    daily: [
+      { date: '2026-12-25', solves: 10 }, { date: '2026-12-26', solves: 14 },
+      { date: '2026-12-27', solves: 8 }, { date: '2026-12-28', solves: 19 },
+      { date: '2026-12-29', solves: 0 }, { date: '2026-12-30', solves: 16 },
+      { date: '2026-12-31', solves: 17 }
+    ],
+    packs: [
+      { id: 'dental-insurance', name: 'Dental insurance verification', version: '1.2.0', size: '14 KB',
+        updated: '2026-12-30', summary: 'Verify benefits and deductibles in payer portals and write the result to a sheet.' },
+      { id: 'freight-carrier-onboarding', name: 'Freight carrier onboarding', version: '1.0.3', size: '11 KB',
+        updated: '2026-12-28', summary: 'Pull MC/DOT details, W-9 and insurance certificate into the onboarding packet.' },
+      { id: 'county-deed-records', name: 'County deed records', version: '1.0.0', size: '9 KB',
+        updated: '2026-12-22', summary: 'Search the county recorder, download the deed PDF and log the parcel number.' }
+    ]
+  };
+
+  function setBadge(text, accent) {
+    if (!text) { badge.hidden = true; return; }
+    badge.hidden = false;
+    badge.innerHTML = '<span class="badge ' + (accent ? 'badge--accent' : '') +
+      '"><span class="badge__dot"></span>' + esc(text) + '</span>';
+  }
+
+  function render() {
+    if (state.view === 'key') return renderKeyForm();
+    if (state.view === 'loading') return renderLoading();
+    if (state.view === 'error') return renderError();
+    if (state.view === 'account') return renderAccount();
+  }
+
+  function renderKeyForm(message) {
+    setBadge('');
+    app.innerHTML =
+      '<div class="card card--pad-lg state-card">' +
+        '<p class="card__meta">Open your account</p>' +
+        '<h2 class="card__title" style="font-size:var(--text-2xl);margin-top:var(--sp-2)">Enter your licence key</h2>' +
+        '<p class="card__text" style="margin-top:var(--sp-2)">Your key arrives in your Stripe receipt and starts with <span class="mono nowrap">ET-PRO-</span>. It is kept only in this browser.</p>' +
+        (message ? '<p class="hint" style="color:var(--accent-text);margin-top:var(--sp-3)">' + esc(message) + '</p>' : '') +
+        '<form class="form" id="key-form" style="margin-top:var(--sp-5);gap:var(--sp-4)">' +
+          '<div class="field">' +
+            '<label class="label" for="key-input">Licence key</label>' +
+            '<input class="input" id="key-input" name="key" placeholder="ET-PRO-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" autocapitalize="characters" required>' +
+            '<p class="hint">One Mac per key. Lost it? Email <a href="mailto:alex@midnightdev.dev?subject=Evil%20Twin%20Pro%20key">alex@midnightdev.dev</a>.</p>' +
+          '</div>' +
+          '<div class="hero__actions" style="justify-content:flex-start">' +
+            '<button class="btn btn--primary" type="submit">Open account</button>' +
+            '<a class="btn btn--ghost" href="?demo=1">Preview with demo data</a>' +
+          '</div>' +
+        '</form>' +
+      '</div>';
+    var form = document.getElementById('key-form');
+    var input = document.getElementById('key-input');
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var key = input.value.trim().toUpperCase();
+      if (!key) return;
+      store(key);
+      loadAccount(key);
+    });
+    input.focus();
+  }
+
+  function renderLoading() {
+    setBadge('Checking your licence…', true);
+    app.innerHTML = '<div class="card card--flat"><p class="card__text">Checking your licence key with the account service…</p></div>';
+  }
+
+  function renderError() {
+    var isKey = /401|not recognised/i.test(state.error || '');
+    setBadge(isKey ? 'Key not recognised' : 'Account service unavailable', false);
+    app.innerHTML =
+      '<div class="card card--flat state-card">' +
+        '<p class="card__meta">Couldn’t load the account</p>' +
+        '<h2 class="card__title" style="font-size:var(--text-2xl);margin-top:var(--sp-2)">' +
+          (isKey ? 'That key wasn’t recognised' : 'The account API didn’t answer') + '</h2>' +
+        '<p class="card__text" style="margin-top:var(--sp-2)">' + esc(state.error || 'No response') + '</p>' +
+        '<p class="card__text" style="margin-top:var(--sp-2)">' +
+          (isKey ? 'Check the key against your Stripe receipt, or email alex@midnightdev.dev. It is still saved in this browser.'
+                 : 'Hosted Evil Twin Vision and the account API are still rolling out. Your key is saved in this browser — try again in a moment, or preview the page with demo data.') + '</p>' +
+        '<div class="hero__actions" style="justify-content:flex-start;margin-top:var(--sp-5)">' +
+          '<button class="btn btn--primary" id="retry" type="button">Try again</button>' +
+          '<a class="btn btn--ghost" href="?demo=1">Preview with demo data</a>' +
+          '<button class="btn btn--ghost" id="forget" type="button">Use another key</button>' +
+        '</div>' +
+      '</div>';
+    document.getElementById('retry').addEventListener('click', function () { loadAccount(state.key); });
+    document.getElementById('forget').addEventListener('click', function () {
+      forget(); state.key = ''; state.view = 'key'; renderKeyForm();
+    });
+  }
+
+  function renderAccount() {
+    var d = state.data;
+    var pct = d.allowance > 0 ? Math.min(100, d.used / d.allowance * 100) : 0;
+    var over = Math.max(0, d.used - d.allowance);
+    var overage = over > 0 ? Math.ceil(over / 1000) * (d.overage_per_1000 || 10) : 0;
+    var statusText = d.status === 'active' ? 'Active' : (d.status || 'Active');
+    setBadge(state.demo ? 'Preview data · account API not connected yet' : 'Pro · ' + statusText, !state.demo);
+
+    var keyShown = revealed ? d.key : maskKey(d.key);
+    var activate = 'eviltwin license activate ' + d.key;
+
+    var daily = (d.daily || []).slice(-7);
+    var peak = Math.max.apply(null, daily.map(function (x) { return x.solves; }).concat([1]));
+    var bars = daily.map(function (x) {
+      var dt = new Date(String(x.date) + 'T00:00:00');
+      var day = isNaN(dt) ? String(x.date).slice(-2) : dt.toLocaleDateString('en-US', { weekday: 'short' });
+      var h = x.solves > 0 ? Math.max(6, x.solves / peak * 100) : 0;
+      return '<div class="ubar" title="' + esc(x.date) + ' · ' + esc(x.solves) + ' solves">' +
+        '<span class="ubar__n">' + esc(x.solves) + '</span>' +
+        '<div class="ubar__track"><span class="ubar__fill' + (h ? '' : ' is-zero') + '" style="height:' + h.toFixed(1) + '%"></span></div>' +
+        '<span class="ubar__d">' + esc(day) + '</span></div>';
+    }).join('');
+
+    var packRows = (d.packs || []).map(function (pk) {
+      return '<tr>' +
+        '<td><span class="pack-name">' + esc(pk.name) + '</span><br><span class="pack-meta">eviltwin run ' + esc(pk.id) + '</span></td>' +
+        '<td class="mono tabular">' + esc(pk.version || '1.0.0') + '</td>' +
+        '<td class="mono tabular">' + esc(pk.updated || '—') + '</td>' +
+        '<td class="mono tabular">' + esc(pk.size || '—') + '</td>' +
+        '<td style="text-align:right;padding-right:0"><a class="btn btn--secondary btn--sm" href="' + esc(packDownloadUrl(pk)) +
+          '" download="' + esc(pk.id) + '.json">Download</a></td>' +
+        '</tr>';
+    }).join('');
+    var packsBlock = packRows
+      ? '<div class="table-wrap" style="margin-top:var(--sp-5)"><table class="table"><thead><tr>' +
+        '<th>Pack</th><th>Version</th><th>Updated</th><th>Size</th><th style="text-align:right;padding-right:0">Get it</th>' +
+        '</tr></thead><tbody>' + packRows + '</tbody></table></div>' +
+        '<p class="hint" style="margin-top:var(--sp-4)">Drop a pack into <span class="mono">~/.config/eviltwin/recipes/</span> or pass its path to <span class="mono">eviltwin run</span>.</p>'
+      : '<div class="card card--flat" style="margin-top:var(--sp-5)"><p class="card__text">No packs are attached to this licence yet.</p></div>';
+
+    app.innerHTML =
+      '<div class="acct-grid">' +
+        '<article class="card card--pad-lg" data-reveal>' +
+          '<p class="card__meta">Licence key</p>' +
+          '<p class="keyline' + (revealed ? '' : ' is-masked') + '" id="key-line">' + esc(keyShown) + '</p>' +
+          '<div class="key-actions">' +
+            '<button class="btn btn--secondary btn--sm" id="reveal" type="button">' + (revealed ? 'Hide key' : 'Reveal key') + '</button>' +
+            '<button class="btn btn--secondary btn--sm" id="copy-key" type="button">Copy key</button>' +
+            (state.demo ? '' : '<button class="btn btn--ghost btn--sm" id="signout" type="button">Sign out</button>') +
+          '</div>' +
+          '<div class="code" style="margin-top:var(--sp-5)">' +
+            '<div class="code__bar"><span class="mono">Activate on this Mac</span>' +
+              '<button class="code__copy btn btn--ghost btn--sm" type="button" id="copy-cmd"><span data-copy-label>Copy command</span></button></div>' +
+            '<pre><code id="activate-cmd">' + esc(activate) + '</code></pre>' +
+          '</div>' +
+        '</article>' +
+        '<article class="card card--pad-lg" data-reveal>' +
+          '<p class="card__meta">Plan</p>' +
+          '<p class="card__title" style="font-size:var(--text-2xl);margin-top:var(--sp-2)">' + esc(d.plan || 'Evil Twin Pro') + '</p>' +
+          '<p style="margin-top:var(--sp-2)"><span class="badge badge--accent"><span class="badge__dot"></span>' + esc(statusText) + '</span></p>' +
+          '<div class="plan-rows">' +
+            (d.plan_note ? '<div class="plan-row"><span>Terms</span><span>' + esc(d.plan_note) + '</span></div>' : '') +
+            (d.renews ? '<div class="plan-row"><span>Renews</span><span>' + esc(d.renews) + '</span></div>' : '') +
+            '<div class="plan-row"><span>Devices</span><span>1 Mac per key</span></div>' +
+            (d.email ? '<div class="plan-row"><span>Receipt to</span><span>' + esc(d.email) + '</span></div>' : '') +
+            (d.billing_url ? '<div class="plan-row"><span>Billing</span><span><a href="' + esc(d.billing_url) + '">Manage in Stripe</a></span></div>' : '') +
+          '</div>' +
+        '</article>' +
+      '</div>' +
+
+      '<section id="usage" style="margin-top:clamp(3.5rem,6vw,5rem)">' +
+        '<div class="section__head">' +
+          '<p class="eyebrow">01 — Usage</p>' +
+          '<h2 class="headline">Vision solves, <em>counted</em>.</h2>' +
+        '</div>' +
+        '<div class="card card--pad-lg" data-reveal>' +
+          '<div class="usage-head">' +
+            '<p class="usage-big">' + esc(fmtNum(d.used)) + ' <small>/ ' + esc(fmtNum(d.allowance)) + ' solves · ' + esc(d.period_label || 'this period') + '</small></p>' +
+            '<span class="badge' + (over ? '' : ' badge--accent') + '">' + esc(pct.toFixed(0)) + '% used</span>' +
+          '</div>' +
+          '<div class="meter">' +
+            '<div class="meter__track" role="progressbar" aria-valuemin="0" aria-valuemax="' + esc(d.allowance) + '" aria-valuenow="' + esc(d.used) + '" aria-label="Vision solves used this period">' +
+              '<span class="meter__fill" style="--v:' + (pct / 100).toFixed(4) + '"></span>' +
+            '</div>' +
+          '</div>' +
+          '<div class="usage-meta">' +
+            '<span>Resets ' + esc(d.resets || '—') + (d.allowance ? ' · ' + esc(fmtNum(d.allowance)) + ' solves included' : '') + '</span>' +
+            '<span>' + (over
+              ? 'Over by ' + esc(fmtNum(over)) + ' → $' + esc(overage) + ' at $' + esc(d.overage_per_1000 || 10) + ' per 1,000'
+              : esc(fmtNum(Math.max(0, d.allowance - d.used))) + ' left · extra solves $' + esc(d.overage_per_1000 || 10) + ' per 1,000') + '</span>' +
+          '</div>' +
+          (daily.length
+            ? '<div class="usage-bars" role="img" aria-label="Vision solves per day over the last ' + daily.length + ' days">' + bars + '</div>'
+            : '') +
+        '</div>' +
+      '</section>' +
+
+      '<section id="packs" style="margin-top:clamp(3.5rem,6vw,5rem)">' +
+        '<div class="section__head">' +
+          '<p class="eyebrow">02 — Recipe downloads</p>' +
+          '<h2 class="headline">Pro <em>packs</em>.</h2>' +
+          '<p class="lead">Tested recipes for the workflows Studio runs every day. Included with Pro.</p>' +
+        '</div>' +
+        packsBlock +
+      '</section>';
+
+    var keyLine = document.getElementById('key-line');
+    document.getElementById('reveal').addEventListener('click', function () {
+      revealed = !revealed;
+      render();
+    });
+    function copy(text, label) {
+      var clip = navigator.clipboard;
+      if (clip && clip.writeText) {
+        clip.writeText(text).then(function () { toast(label); }, function () { fallback(); });
+      } else fallback();
+      function fallback() {
+        var ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); toast(label); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+    }
+    document.getElementById('copy-key').addEventListener('click', function () { copy(d.key, 'Licence key copied'); });
+    document.getElementById('copy-cmd').addEventListener('click', function () { copy(activate, 'Activate command copied'); });
+    var out = document.getElementById('signout');
+    if (out) out.addEventListener('click', function () {
+      forget(); state.key = ''; state.data = null; state.view = 'key';
+      if (location.search.indexOf('key=') >= 0) history.replaceState(null, '', location.pathname);
+      renderKeyForm();
+    });
+  }
+
+  function loadAccount(key) {
+    state.key = key;
+    state.demo = false;
+    state.view = 'loading';
+    render();
+    var ctrl = ('AbortController' in window) ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 8000);
+    fetch(API_BASE + '/v1/account', {
+      headers: { 'Authorization': 'Bearer ' + key, 'Accept': 'application/json' },
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (res) {
+      clearTimeout(timer);
+      if (!res.ok) throw new Error('HTTP ' + res.status + (res.status === 401 ? ' — key not recognised' : ''));
+      return res.json();
+    }).then(function (data) {
+      if (!data || !data.key) throw new Error('Unexpected response from the account API');
+      state.data = data;
+      state.view = 'account';
+      render();
+    }).catch(function (err) {
+      clearTimeout(timer);
+      state.error = err && err.name === 'AbortError' ? 'The request timed out after 8 seconds.' : String(err && err.message || err);
+      state.view = 'error';
+      render();
+    });
+  }
+
+  function openDemo() {
+    state.demo = true;
+    state.data = DEMO;
+    state.view = 'account';
+    render();
+  }
+
+  function boot() {
+    if (params.get('demo') === '1') return openDemo();
+    var key = (params.get('key') || '').trim();
+    if (key) {
+      store(key);
+      loadAccount(key);
+      history.replaceState(null, '', location.pathname);
+      return;
+    }
+    var saved = recall();
+    if (saved) return loadAccount(saved);
+    state.view = 'key';
+    renderKeyForm();
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

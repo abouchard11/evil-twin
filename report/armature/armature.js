@@ -682,6 +682,134 @@
   }
 
   /* ------------------------------------------------------------------------
+     [data-drawer-open] / [data-drawer-close] — slide-over drawer
+     Drawer: `.drawer` (or `[data-drawer]`) containing `.drawer__scrim` and
+     `.drawer__panel`. Open targets are element ids; scrim click and Esc close.
+     ------------------------------------------------------------------------ */
+  var drawerPrevOverflow = '';
+  function drawerList() {
+    return qsa('.drawer, [data-drawer]');
+  }
+  function openDrawer(drawer) {
+    if (!drawer) return;
+    drawerPrevOverflow = document.documentElement.style.overflow;
+    drawer.classList.add('is-open');
+    drawer.removeAttribute('aria-hidden');
+    document.documentElement.style.overflow = 'hidden';
+    var focusable = drawer.querySelector('.drawer__panel button, .drawer__panel a[href], .drawer__panel input, .drawer__panel select, .drawer__panel textarea, .drawer__panel [tabindex]:not([tabindex="-1"])');
+    if (focusable) {
+      try { focusable.focus({ preventScroll: true }); } catch (e) { focusable.focus(); }
+    }
+  }
+  function closeDrawer(drawer) {
+    if (!drawer) return;
+    drawer.classList.remove('is-open');
+    drawer.setAttribute('aria-hidden', 'true');
+    var anyOpen = drawerList().some(function (d) { return d.classList.contains('is-open'); });
+    if (!anyOpen) document.documentElement.style.overflow = drawerPrevOverflow;
+  }
+  function initDrawer() {
+    var drawers = drawerList();
+    if (!drawers.length) return;
+    qsa('[data-drawer-open]').forEach(function (btn) {
+      btn.addEventListener('click', function (event) {
+        var id = btn.getAttribute('data-drawer-open');
+        if (!id) return;
+        event.preventDefault();
+        openDrawer(document.getElementById(id));
+      });
+    });
+    qsa('[data-drawer-close]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var d = btn.closest ? btn.closest('.drawer, [data-drawer]') : null;
+        closeDrawer(d || drawers[0]);
+      });
+    });
+    drawers.forEach(function (drawer) {
+      var scrim = drawer.querySelector('.drawer__scrim');
+      if (scrim) {
+        scrim.addEventListener('click', function () { closeDrawer(drawer); });
+      }
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape' && event.key !== 'Esc') return;
+      drawers.forEach(function (drawer) {
+        if (drawer.classList.contains('is-open')) closeDrawer(drawer);
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     [data-qty] — quantity stepper
+     Markup: <div class="qty" data-qty data-min="1" data-max="99">
+               <button type="button" data-qty-dec>−</button>
+               <output>1</output>
+               <button type="button" data-qty-inc>+</button>
+             </div>
+     The <output> (or input) is updated; a `change` event bubbles from it.
+     ------------------------------------------------------------------------ */
+  function initQty() {
+    var steppers = qsa('[data-qty]');
+    if (!steppers.length) return;
+    steppers.forEach(function (root) {
+      var out = root.querySelector('output, input');
+      if (!out) return;
+      var min = parseInt(root.getAttribute('data-min'), 10);
+      var max = parseInt(root.getAttribute('data-max'), 10);
+      if (isNaN(min)) min = 1;
+      if (isNaN(max)) max = 99;
+      function current() {
+        var n = parseInt(out.value != null && out.value !== '' ? out.value : out.textContent, 10);
+        return isNaN(n) ? min : n;
+      }
+      function setValue(n) {
+        n = Math.max(min, Math.min(max, n));
+        if (out.value != null && out.tagName && out.tagName.toLowerCase() === 'input') out.value = n;
+        else out.textContent = String(n);
+        out.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      var dec = root.querySelector('[data-qty-dec]');
+      var inc = root.querySelector('[data-qty-inc]');
+      if (dec) dec.addEventListener('click', function () { setValue(current() - 1); });
+      if (inc) inc.addEventListener('click', function () { setValue(current() + 1); });
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     Toast — armature.toast(message) or <button data-toast="Added to bag">
+     Creates .toast-region on demand; auto-dismisses.
+     ------------------------------------------------------------------------ */
+  function toast(message) {
+    if (!message) return;
+    var region = document.querySelector('.toast-region');
+    if (!region) {
+      region = document.createElement('div');
+      region.className = 'toast-region';
+      region.setAttribute('aria-live', 'polite');
+      document.body.appendChild(region);
+    }
+    var el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = String(message);
+    region.appendChild(el);
+    window.requestAnimationFrame(function () { el.classList.add('is-visible'); });
+    window.setTimeout(function () {
+      el.classList.remove('is-visible');
+      window.setTimeout(function () {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }, 260);
+    }, 2400);
+  }
+
+  function initToast() {
+    qsa('[data-toast]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        toast(el.getAttribute('data-toast'));
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------------------
      Boot
      ------------------------------------------------------------------------ */
   function init() {
@@ -701,9 +829,17 @@
     initScrollProgress();
     initYear();
     initMagnetic();
+    initDrawer();
+    initQty();
+    initToast();
   }
 
-  window.armature = { version: VERSION };
+  window.armature = {
+    version: VERSION,
+    toast: toast,
+    openDrawer: openDrawer,
+    closeDrawer: closeDrawer
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
