@@ -5,6 +5,9 @@
 #   setup-cua.sh --update   force the official installer first
 #   setup-cua.sh --stop     stop the daemon
 #   setup-cua.sh --status   print daemon status + agent cursor state
+#   setup-cua.sh --uninstall stop, remove the Evil Twin theme and the launch tweak
+#   EVILTWIN_CUA_WIRE_AGENTS=1  let the installer connect Claude Code/Codex/Cursor,
+#                               open permission dialogs, refresh skills and run its test
 #
 # Why the flag: macOS Reduce Motion hides the agent cursor animation. The
 # daemon is started with `--cursor-reduced-motion off` so the blue cursor
@@ -26,6 +29,7 @@ for arg in "$@"; do
     --update) MODE="update" ;;
     --stop) MODE="stop" ;;
     --status) MODE="status" ;;
+    --uninstall) MODE="uninstall" ;;
     -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
@@ -55,6 +59,19 @@ if [ "$MODE" = stop ]; then
   exit 0
 fi
 
+if [ "$MODE" = uninstall ]; then
+  if command -v cua-driver >/dev/null 2>&1; then
+    cua-driver stop 2>/dev/null || true
+    cua-driver cursor-theme uninstall com.midnightdev.eviltwin 2>/dev/null ||
+      cua-driver cursor-theme remove com.midnightdev.eviltwin 2>/dev/null || true
+  fi
+  pkill -f 'cua-driver serve' 2>/dev/null || true
+  defaults delete com.trycua.driver NSDisableAutomaticTermination 2>/dev/null || true
+  echo "Stopped cua-driver, removed the Evil Twin theme and cleared its launch tweak."
+  echo "To remove the cua-driver binary itself: /bin/bash -c \"$(curl -fsSL https://cua.ai/driver/uninstall.sh)\""
+  exit 0
+fi
+
 # Install when missing, on --update, or when the installed version is not the
 # pinned CUA_VERSION (so exporting a different CUA_DRIVER_RS_VERSION takes effect).
 NEED_INSTALL=0
@@ -75,10 +92,21 @@ if [ "$NEED_INSTALL" = 1 ]; then
     echo "error: could not download $INSTALL_URL" >&2
     exit 1
   fi
-  if ! CUA_DRIVER_RS_VERSION="$CUA_VERSION" bash "$TMP_INSTALL"; then
-    rm -f "$TMP_INSTALL"
-    echo "error: cua-driver installer failed" >&2
-    exit 1
+  # Quiet by default: the installer must not wire other agents, open permission dialogs,
+  # refresh skill packs or run cua-driver test on the buyer's desktop.
+  if [ "${EVILTWIN_CUA_WIRE_AGENTS:-0}" = 1 ]; then
+    if ! CUA_DRIVER_RS_VERSION="$CUA_VERSION" bash "$TMP_INSTALL"; then
+      rm -f "$TMP_INSTALL"
+      echo "error: cua-driver installer failed" >&2
+      exit 1
+    fi
+  else
+    if ! CUA_DRIVER_RS_VERSION="$CUA_VERSION" bash "$TMP_INSTALL" \
+         --no-connect --no-skills --no-permissions --no-test; then
+      rm -f "$TMP_INSTALL"
+      echo "error: cua-driver installer failed" >&2
+      exit 1
+    fi
   fi
   rm -f "$TMP_INSTALL"
 fi

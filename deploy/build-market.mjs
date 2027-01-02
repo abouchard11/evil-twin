@@ -2,8 +2,26 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import vm from 'node:vm';
 
 const origin = 'https://eviltwin.midnightdev.dev';
-const sources = ['workflows.js', 'market.html', 'market.css', 'market.js', 'guide.js', 'file-check.js', 'referrals.js', 'partners.html', 'account.html', 'vertical-county.html', 'vertical-dental.html', 'vertical-freight.html', 'index.html'];
+const sources = ['workflows.js', 'market.html', 'market.css', 'market.js', 'guide.js', 'file-check.js', 'referrals.js', 'partners.html', 'account.html', 'vertical-county.html', 'vertical-dental.html', 'vertical-freight.html', 'index.html', 'privacy.html'];
 const read = file => readFileSync(file, 'utf8');
+
+if (existsSync('../report')) {
+  const pairs = [
+    ['report/demo.html', '../report/demo.html'],
+    ['report/README.md', '../report/README.md'],
+    ['report/og.png', '../report/og.png'],
+    ['report/armature/base.css', '../report/armature/base.css'],
+    ['report/armature/components.css', '../report/armature/components.css'],
+    ['report/armature/effects.css', '../report/armature/effects.css'],
+    ['report/armature/tokens.css', '../report/armature/tokens.css'],
+    ['report/armature/armature.js', '../report/armature/armature.js'],
+  ];
+  for (const [deployCopy, repoCopy] of pairs) {
+    if (existsSync(repoCopy) && readFileSync(deployCopy).compare(readFileSync(repoCopy)) !== 0) {
+      throw new Error('Sync report and deploy/report copies of ' + deployCopy.replace(/^report\//, ''));
+    }
+  }
+}
 
 if (existsSync('../site')) {
   for (const file of sources) {

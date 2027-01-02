@@ -1,7 +1,7 @@
 import { db } from '../../../lib/db.js';
 import { cors, parseBody, send } from '../../../lib/http.js';
 import { generateKey, normalizeKey } from '../../../lib/keys.js';
-import { emailOk, getPartner } from '../../../lib/partners.js';
+import { STUDIO_AMOUNTS, emailOk, getPartner } from '../../../lib/partners.js';
 import { PRO_PRICES, stripe, stripeStatusToLicense, subscriptionPeriodEnd } from '../../../lib/stripe.js';
 import { issueCode, normalizeCode, requestIp, verifyCode } from '../../../lib/codes.js';
 import { sendLoginCodeEmail } from '../../../lib/mail.js';
@@ -29,6 +29,45 @@ async function resolvePartner(sql, candidates, buyerEmail) {
     return p.code;
   }
   return null;
+}
+
+// Studio buyers get no Pro key. If the webhook missed the checkout, recover the referral here.
+async function recoverStudioReferral(sql, email, bodyRef) {
+  const customers = await stripe('/customers', { query: { email, limit: 10 } });
+  for (const cus of customers.data || []) {
+    const subs = await stripe('/subscriptions', { query: { customer: cus.id, status: 'all', limit: 10 } });
+    for (const sub of subs.data || []) {
+      if (!['active', 'trialing'].includes(sub.status)) continue;
+      const item = sub.items && sub.items.data && sub.items.data[0];
+      const price = item && item.price;
+      if (!price || !STUDIO_AMOUNTS.includes(price.unit_amount)) continue;
+      const prodId = typeof price.product === 'string' ? price.product : price.product && price.product.id;
+      let evil = false;
+      try {
+        if (prodId) { const p = await stripe(`/products/${prodId}`); evil = !!(p.metadata && p.metadata.project === 'evil-twin'); }
+      } catch (err) { console.error('studio product lookup failed', err && err.message); }
+      if (!evil) continue;
+
+      let sessionRef = '';
+      try {
+        const sessions = await stripe('/checkout/sessions', { query: { subscription: sub.id, limit: 1 } });
+        sessionRef = (sessions.data && sessions.data[0] && sessions.data[0].client_reference_id) || '';
+      } catch (err) { console.error('studio session lookup failed', err && err.message); }
+      const partnerCode = await resolvePartner(sql, [sessionRef, bodyRef], email);
+      const existing = await sql`select partner_code from studio_referrals where stripe_subscription_id = ${sub.id}`;
+      if (!existing[0]) {
+        await sql`
+          insert into studio_referrals (stripe_subscription_id, stripe_customer_id, partner_code, email)
+          values (${sub.id}, ${cus.id}, ${partnerCode}, ${email})
+          on conflict (stripe_subscription_id) do update
+            set partner_code = coalesce(studio_referrals.partner_code, excluded.partner_code)`;
+      } else if (partnerCode && !existing[0].partner_code) {
+        await sql`update studio_referrals set partner_code = ${partnerCode} where stripe_subscription_id = ${sub.id}`;
+      }
+      return true;
+    }
+  }
+  return false;
 }
 
 // Find (or create) the licence for a verified mailbox. Returns null when the email has no active Pro subscription.
@@ -118,8 +157,11 @@ export default async function handler(req, res) {
 
     const result = await licenceForEmail(sql, email, bodyRef);
     if (!result) {
+      const studio = await recoverStudioReferral(sql, email, bodyRef);
       return send(res, 404, {
-        error: 'No active Evil Twin Pro subscription found for that email. Paid with a different email? Email alex@midnightdev.dev.',
+        error: studio
+          ? 'That email has an Evil Twin Studio subscription (no Pro key applies). We have recorded your Studio referral and Alex will email you.'
+          : 'No active Evil Twin Pro subscription found for that email. Paid with a different email? Email alex@midnightdev.dev.',
       });
     }
     return send(res, 200, result);

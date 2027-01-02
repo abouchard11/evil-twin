@@ -52,6 +52,8 @@ export async function issueCode(sql, { purpose, email, ip }) {
   if (Number(row.by_email) >= RATE_PER_EMAIL || Number(row.by_ip) >= RATE_PER_IP) return null;
 
   const code = randomCode();
+  try { await sql`delete from auth_codes where created_at < now() - interval '30 days'`; }
+  catch (err) { console.error('auth_codes prune failed', err && err.message); }
   // Only the newest code for an email is valid.
   await sql`update auth_codes set used_at = now()
             where purpose = ${purpose} and lower(email) = ${mail} and used_at is null`;

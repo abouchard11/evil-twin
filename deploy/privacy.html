@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy · Evil Twin</title>
+<meta name="description" content="What Evil Twin stores, why, and how to have it deleted.">
+<link rel="canonical" href="https://eviltwin.midnightdev.dev/privacy.html">
+<link rel="icon" type="image/svg+xml" href="assets/brand/logo.svg">
+<style>
+  :root{color-scheme:dark}
+  body{margin:0;background:#000;color:#ededed;font:15px/1.6 'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+  .wrap{max-width:720px;margin:0 auto;padding:56px 24px 80px}
+  a{color:#ededed}
+  .tri{display:inline-block;width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-bottom:14px solid #ededed;margin-right:8px}
+  .brand{font-weight:600;letter-spacing:.02em;display:flex;align-items:center;font-size:13px;text-transform:uppercase}
+  h1{font-size:34px;letter-spacing:-.03em;line-height:1.1;margin:36px 0 8px}
+  h2{font-size:16px;margin:34px 0 8px}
+  p,li{color:#b9b9b9}
+  code{font-family:'Geist Mono',ui-monospace,Menlo,monospace;font-size:12.5px;color:#ededed}
+  .muted{color:#6e6e6e;font-size:12.5px;margin-top:48px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="brand" href="./index.html"><span class="tri"></span>Evil Twin</a>
+  <h1>Privacy</h1>
+  <p>Evil Twin is a macOS agent that runs in your own apps and logins. This page says what the hosted parts of the product store, where, and how to have it removed.</p>
+
+  <h2>What we store</h2>
+  <ul>
+    <li><strong>Pro licence:</strong> your checkout email, licence key, plan, renewal date, usage counts per day (number of Vision solves), and the Mac's device id/name when you activate. Nothing about your screen, apps or accounts is sent by the licence.</li>
+    <li><strong>Hosted Vision (captchas):</strong> when you use hosted Vision, the image-grid crop you send is processed by the upstream model provider to return the tiles. The request is not linked to a customer profile beyond your licence key and the daily solve count. Your logins never leave your Mac.</li>
+    <li><strong>Recipe packs:</strong> downloaded with your licence key; nothing is stored beyond the solve count above.</li>
+    <li><strong>Partners:</strong> name, email, audience note, payout email, referral clicks per day, referral counts and commission rows (amounts, dates, status). Payouts use Stripe Express, which handles its own KYC and tax data.</li>
+    <li><strong>Pilot leads:</strong> the email you type on a vertical page, which page it came from, and any note, until we reply.</li>
+    <li><strong>Sign-in codes:</strong> a 6-digit code is emailed to prove the mailbox. Only a hash is stored, for 10 minutes; old rows are pruned after 30 days.</li>
+    <li><strong>Analytics:</strong> the public pages load a first-party pageview script (Meridian: path, referrer, a random visitor id). No cookies are set by the licence pages.</li>
+  </ul>
+
+  <h2>Where</h2>
+  <p>The API and database run on Vercel and Neon (US East). Payments run through Stripe. Split by region: the hosted Vision request goes to the configured model provider.</p>
+
+  <h2>How long</h2>
+  <ul>
+    <li>Licence, usage and commission records: while the plan is active and for 12 months after it ends (for billing, refunds and tax).</li>
+    <li>Pilot leads: until we reply, at most 12 months.</li>
+    <li>Sign-in codes: 10 minutes (rows pruned after 30 days).</li>
+  </ul>
+
+  <h2>Delete or export</h2>
+  <p>Email <a href="mailto:alex@midnightdev.dev?subject=Evil%20Twin%20privacy">alex@midnightdev.dev</a> from the address you used and ask for export or deletion. We remove the licence, usage rows, lead and partner record within 30 days, cancel the Stripe customer on request, and confirm by email. Active subscriptions stop working once the licence is deleted.</p>
+
+  <h2>What stays on your Mac</h2>
+  <p>The CLI keeps your licence key in <code>~/.config/eviltwin/license.json</code> and run transcripts in <code>~/.local/state/eviltwin/</code>. Delete them at any time; the account page can also be previewed without a key. Local runs, screenshots and logs never leave the Mac unless you send them.</p>
+
+  <p class="muted">Last updated 2 January 2027 · Evil Twin · <a href="./index.html">Home</a> · <a href="./account.html">Account</a></p>
+</div>
+</body>
+</html>

@@ -111,6 +111,7 @@ await sql`
     notified_at TIMESTAMPTZ
   )`;
 await sql`ALTER TABLE leads ADD COLUMN IF NOT EXISTS notified_at TIMESTAMPTZ`;
+await sql`ALTER TABLE leads ADD COLUMN IF NOT EXISTS notify_lease TIMESTAMPTZ`;
 await sql`CREATE UNIQUE INDEX IF NOT EXISTS leads_email_page_key ON leads (lower(email), page)`;
 
 await sql`
