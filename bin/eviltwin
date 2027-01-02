@@ -42,6 +42,8 @@ import subprocess
 import sys
 import threading
 import time
+import tempfile
+import uuid
 from datetime import datetime, timedelta
 import urllib.error
 import urllib.parse
@@ -62,7 +64,7 @@ RECIPE_DIRS = ([ROOT / "recipes"]
                + [Path("~/.config/eviltwin/recipes").expanduser()])
 BATCH = 12  # driver steps per run_steps call (the driver allows 64 and 60 s)
 STEP_FLAGS = ("expect", "wait_for", "timeout_ms")  # sit next to a step, not inside its args
-ENGINE_STEPS = ("wait", "shell", "captcha", "window", "log")
+ENGINE_STEPS = ("guarded_press", "jev_payout_demo", "wait", "shell", "captcha", "window", "log")
 
 
 class EviltwinError(RuntimeError):
@@ -458,8 +460,58 @@ class Runner:
 
     # ---- the engine steps (things a single driver call cannot do)
     def engine(self, tool: str, args: dict, extra: dict, step_index: int) -> bool:
+        if tool == "jev_payout_demo":
+            # Fixed fictional data only. Never accept recipe-supplied model prompts or output paths.
+            if args or extra or not os.getenv("EVILTWIN_PAYOUT_TRIAL"):
+                raise EviltwinError("Start the local payout pilot explicitly")
+            folder = Path(os.environ["EVILTWIN_PAYOUT_TRIAL"])
+            sys.path.insert(0, str(ROOT / "scripts"))
+            from jev_payout import desktop, MODEL
+            records = []
+            try:
+                rows = desktop(records.append)
+                with (folder / "verified.json").open("x") as f:
+                    json.dump(dict(run=self.run_id, rows=rows, decisions=records), f)
+            except Exception:
+                raise EviltwinError("Payout pilot paused before export. Review the model or evidence.")
+            self.out({"n": self._n(), "step": tool, "ok": True,
+                      "message": MODEL + " processing_fee / F17 verified / missing evidence control unresolved"})
+            return True
+        if tool == "guarded_press":
+            label = args.get("label")
+            seconds = float(args.get("seconds", 12))
+            if not isinstance(label, str) or not label.strip() or not 1 <= seconds <= 300 or extra:
+                raise EviltwinError("guarded_press needs a label and 1–300 seconds, without driver flags")
+            # Keep this out of driver batches. A failed press can have an unknown outcome.
+            with tempfile.TemporaryDirectory(prefix="eviltwin-guard-") as tmp:
+                helper = str(Path(tmp) / "guard")
+                subprocess.run(["swiftc", str(ROOT / "scripts/GuardedPress.swift"), "-o", helper],
+                               check=True, timeout=90)
+                cmd = [helper, str(self.win["pid"]), str(self.win["window_id"]), label,
+                       "1" if args.get("six_digit_suffix") is True else "0", str(seconds)]
+                with subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True) as proc:
+                    timer = threading.Timer(seconds + 3, proc.kill)
+                    timer.start()
+                    last = "guard stopped, outcome unknown"
+                    try:
+                        for line in proc.stdout:
+                            last = line.strip()
+                            self.say(f"{self.run_id} {last}")
+                        ok = proc.wait() == 0
+                    finally:
+                        timer.cancel()
+            self.out({"n": self._n(), "step": tool, "ok": ok, "message": last})
+            return ok
         if tool == "wait":
-            seconds = float(args.get("seconds") or 1)
+            raw = args.get("seconds") if isinstance(args, dict) else args
+            if raw is None or raw == "":
+                raw = 1
+            try:
+                seconds = float(raw)
+            except (TypeError, ValueError):
+                raise EviltwinError("wait takes seconds as a number or {\"seconds\": N}")
+            if not 0 <= seconds <= 300:
+                raise EviltwinError("wait seconds must be between 0 and 300")
             time.sleep(seconds)
             self.out({"n": self._n(), "step": f"wait {seconds:g}s", "ok": True, "message": ""})
             return True
@@ -522,6 +574,8 @@ class Runner:
 
     # ---- the whole recipe
     def run(self) -> dict:
+        self.run_id = time.strftime("%Y%m%d-%H%M%S") + "-" + re.sub(r"[^a-z0-9]+", "-",
+                                                                str(self.recipe.get("name") or "recipe").lower()) + "-" + uuid.uuid4().hex[:8]
         started = time.strftime("%Y-%m-%dT%H:%M:%S%z")
         items = compile_steps(self.recipe, self.vars)
         self.resolve(quiet=False)
@@ -551,15 +605,14 @@ class Runner:
                 tool, args, extra, keep = payload
                 step_ok = self.engine(tool, args, extra, index)
                 ok = ok and step_ok
-                if not step_ok and not (self.keep_going or keep):
+                if not step_ok and (tool == "guarded_press" or not (self.keep_going or keep)):
                     break
         if batch:
             batch_ok, _stopped = self.run_batch(batch, final=True)
             ok = ok and batch_ok
         finished = time.strftime("%Y-%m-%dT%H:%M:%S%z")
         record = {
-            "id": time.strftime("%Y%m%d-%H%M%S") + "-" + re.sub(r"[^a-z0-9]+", "-",
-                                                                str(self.recipe.get("name") or "recipe").lower()),
+            "id": self.run_id,
             "recipe": self.recipe.get("name"), "title": self.recipe.get("title"),
             "window": describe_window(self.win) if self.win else None,
             "started": started, "finished": finished, "ok": bool(ok),

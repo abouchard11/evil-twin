@@ -1,0 +1,37 @@
+<!doctype html><meta charset="utf-8"><title>Evil Twin • Marketplace pilot</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#122543;font:18px system-ui}header{background:#112847;color:white;padding:24px 42px;display:flex;justify-content:space-between;align-items:center}small{font:600 14px system-ui;letter-spacing:1px}main{padding:30px 42px}h1{font-size:32px;letter-spacing:-1px;margin:10px 0 22px}button,input,article{background:white;font:inherit;color:inherit;padding:15px 20px;border-radius:10px;border:1px solid #c6d1df}input{width:70%}button{cursor:pointer;color:white;background:#096756;border:0;font-weight:600}article{margin:16px 0;line-height:1.55}span{color:#076957;font-weight:650}p{line-height:1.45}footer{position:fixed;bottom:16px;left:42px;color:#425975;font-size:14px}b{display:block;margin-bottom:6px}
+</style>
+<header><strong>EVIL TWIN　 /　 Marketplace</strong><small>LOCAL PILOT　 ·　 FICTIONAL STORE</small></header>
+<main><small id="phase">01　 /　 FIND A WORKFLOW</small>
+<h1>What do you need to check?</h1>
+<input id="query" aria-label="Task"> <button id="search">Find workflows</button>
+<div id="panel"></div></main>
+<footer>Scripted operator inputs　 /　 Local catalog　 /　 Jev 1.16 with sample data only</footer>
+<script src="../site/workflows.js"></script><script src="../site/guide.js"></script>
+<script>
+const panel=document.querySelector('#panel')
+let shortlist
+document.querySelector('#search').onclick=()=>{
+  const result=EvilGuide.search(document.querySelector('#query').value)
+  shortlist=result.items.slice(0,2)
+  if(result.recommend || shortlist.length!==2) return
+  panel.innerHTML='<article><b>Two possible workflows</b>'+shortlist.map(x=>x.title).join('　 /　 ')+'</article><p>Are you matching store orders to deposits, or checking creator and affiliate earnings?</p><button id="store">Match my store orders to deposits</button> <button id="creator">Check creator earnings</button>'
+  document.querySelector('#creator').onclick=()=>{panel.textContent='Creator statements selected. This store trial is paused.'}
+  document.querySelector('#store').onclick=async()=>{
+    panel.textContent='Checking the original two matches with Jev…'
+    const id=await choose(shortlist)
+    const item=shortlist.find(x=>x.id===id)
+    if(!item) return
+    panel.innerHTML='<article><span>Jev 1.16　 /　 Matched to your store deposits</span><h2>'+item.title+'</h2>Check three fictional December sales against deposits. Save a local CSV and leave discrepancies open for review.</article><button id="run">Run on this Mac</button>'
+    document.querySelector('#run').onclick=async()=>{
+      panel.textContent='Handing off to the Mac…'
+      await approve(id)
+    }
+  }
+}
+function finish(data){
+ document.querySelector("footer").remove()
+ document.querySelector('main').innerHTML='<small>03　 /　 VERIFIED LOCAL EXPORT</small><h1>Two sales reconcile. One deposit is missing.</h1><article style="padding:10px 20px"><b>4827　 •　 $185.00</b>Deposit $179.45 + $5.55 processing fee. <span>Verified against F17.</span></article><article style="padding:10px 20px"><b>6931　 •　 $712.00</b>The deposit matches the sale.</article><article style="padding:10px 20px"><b>8142　 •　 $240.00 to investigate</b>No matching deposit in the sample.</article><span>Reopened payouts.csv　 /　 3 rows　 /　 '+data.code+'　 /　 '+data.run.slice(-8)+'</span>'
+}
+</script>
