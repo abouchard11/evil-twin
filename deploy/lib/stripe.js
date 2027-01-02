@@ -15,13 +15,14 @@ function encode(params) {
   return out;
 }
 
-export async function stripe(path, { method = 'GET', params, query } = {}) {
+export async function stripe(path, { method = 'GET', params, query, idempotencyKey } = {}) {
   let url = API + path;
   if (query) {
     const q = encode(query);
     if (q.toString()) url += '?' + q.toString();
   }
   const headers = { Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}` };
+  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
   const opts = { method, headers };
   if (params) {
     opts.body = encode(params);

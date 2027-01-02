@@ -71,6 +71,11 @@ else
     fi
     git -C "$DIR" rev-parse -q --verify "refs/tags/$VERSION" >/dev/null 2>&1 \
       || fail "Freefall tag $VERSION is not in $DIR (try an empty --dir, or git fetch --tags there)."
+    # Never reset a branch that has commits beyond the requested tag.
+    if git -C "$DIR" rev-parse -q --verify refs/heads/evil-twin >/dev/null 2>&1 \
+       && [ "$(git -C "$DIR" rev-list --count "refs/tags/$VERSION..refs/heads/evil-twin")" != "0" ]; then
+      fail "$DIR has local commits on branch evil-twin after $VERSION. Move them off the branch or use a fresh --dir."
+    fi
     git -C "$DIR" -c advice.detachedHead=false checkout --quiet -B evil-twin "$VERSION" \
       || fail "could not check out $VERSION in $DIR."
   fi

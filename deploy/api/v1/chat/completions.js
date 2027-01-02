@@ -33,17 +33,30 @@ export default async function handler(req, res) {
     }
     const model = defaultModel;
     const asked = Number(body.max_tokens);
-    const maxTokens = asked > 0 ? Math.min(Math.floor(asked), MAX_TOKENS) : 1200;
+    const maxTokens = Number.isFinite(asked) && asked >= 1 ? Math.min(Math.floor(asked), MAX_TOKENS) : 1200;
 
-    const usedRows = await sql`
-      select coalesce(sum(solves), 0)::int as used
-      from usage_daily where key = ${lic.key} and day >= ${monthStartUTC()}::date`;
-    const used = (usedRows[0] && usedRows[0].used) || 0;
+    // Reserve the solve atomically BEFORE the upstream call (a concurrent pair cannot both read 499/500),
+    // and release it if the call fails. The subquery in RETURNING sees the total before this increment.
+    const today = todayUTC();
     const allowance = Number(lic.allowance) || 500;
-    if (used >= allowance + HARD_CAP) {
+    const reserved = await sql`
+      insert into usage_daily (key, day, solves) values (${lic.key}, ${today}::date, 1)
+      on conflict (key, day) do update set solves = usage_daily.solves + 1
+      returning (select coalesce(sum(u.solves), 0)::int from usage_daily u
+                 where u.key = ${lic.key} and u.day >= ${monthStartUTC()}::date) as used_before`;
+    const used = ((reserved[0] && reserved[0].used_before) || 0) + 1;
+    const overage = used > allowance;
+    const release = async () => {
+      try {
+        await sql`update usage_daily set solves = greatest(solves - 1, 0) where key = ${lic.key} and day = ${today}::date`;
+      } catch (err) {
+        console.error('usage release failed', err && err.message);
+      }
+    };
+    if (used > allowance + HARD_CAP) {
+      await release();
       return send(res, 402, { error: { message: 'monthly allowance reached — email alex@midnightdev.dev', type: 'invalid_request_error', code: 'quota_exhausted' } });
     }
-    const overage = used >= allowance;
 
     const upstream = { ...body, model, max_tokens: maxTokens };
     const base = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
@@ -63,6 +76,7 @@ export default async function handler(req, res) {
       });
     } catch (err) {
       clearTimeout(timer);
+      await release();
       const timedOut = err && err.name === 'AbortError';
       return send(res, timedOut ? 504 : 502, {
         error: { message: timedOut ? 'vision upstream timed out' : 'vision upstream unreachable', type: 'upstream_error' },
@@ -72,18 +86,17 @@ export default async function handler(req, res) {
     const text = await r.text();
 
     if (r.ok) {
-      try {
-        await sql`
-          insert into usage_daily (key, day, solves) values (${lic.key}, ${todayUTC()}::date, 1)
-          on conflict (key, day) do update set solves = usage_daily.solves + 1`;
-        if (overage) {
+      if (overage) {
+        try {
           await sql`
-            insert into overage_daily (key, day, solves) values (${lic.key}, ${todayUTC()}::date, 1)
+            insert into overage_daily (key, day, solves) values (${lic.key}, ${today}::date, 1)
             on conflict (key, day) do update set solves = overage_daily.solves + 1`;
+        } catch (err) {
+          console.error('overage meter failed', err && err.message);
         }
-      } catch (err) {
-        console.error('usage meter failed', err && err.message);
       }
+    } else {
+      await release();
     }
 
     res.statusCode = r.status;

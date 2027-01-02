@@ -125,5 +125,16 @@ await sql`
 // One commission per Stripe checkout session (the $1,500 pilot had a NULL invoice id and could double on retries).
 await sql`CREATE UNIQUE INDEX IF NOT EXISTS commissions_stripe_session_key ON commissions (stripe_session_id) WHERE stripe_session_id IS NOT NULL`;
 
+await sql`
+  CREATE TABLE IF NOT EXISTS overage_bills (
+    key TEXT NOT NULL,
+    month TEXT NOT NULL,
+    solves INTEGER NOT NULL,
+    amount_cents INTEGER NOT NULL,
+    invoice_item_id TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (key, month)
+  )`;
+
 const cols = await sql`select table_name, column_name from information_schema.columns where table_schema = 'public' order by table_name, ordinal_position`;
 console.log(cols.map((c) => `${c.table_name}.${c.column_name}`).join('\n'));

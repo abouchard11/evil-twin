@@ -5,6 +5,7 @@ import csv
 from datetime import date, datetime, timedelta, timezone
 import fcntl
 from html import escape
+import importlib.util
 import io
 import json
 import os
@@ -335,8 +336,9 @@ def main(active_context=None):
     if args.sign_in or args.pdfs:
         try:
             from harris_pdfs import Copies, enable_downloads, open_profile, sign_in
-            import pypdf
-        except ImportError:
+        except ImportError as exc:
+            parser.error(f'Install playwright for the Clerk PDF checks: {exc}')
+        if importlib.util.find_spec('pypdf') is None:
             parser.error('Install pypdf for Clerk PDF validation')
     root = args.workspace.expanduser().resolve()
     os.umask(0o077)

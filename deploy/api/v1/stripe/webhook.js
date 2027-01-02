@@ -5,7 +5,46 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { PRO_PRICES, stripe, stripeStatusToLicense, subscriptionPeriodEnd } from '../../../lib/stripe.js';
 import { PRO_RATE, STUDIO_RATE, STUDIO_AMOUNTS, STUDIO_PILOT_AMOUNTS, getPartner, withinProWindow } from '../../../lib/partners.js';
 
-export const config = { maxDuration: 30 };
+export const config = { maxDuration: 30, api: { bodyParser: false } };
+
+// The signature is over the exact bytes Stripe sent, so take the body unparsed when the runtime allows it.
+async function readRawBody(req) {
+  if (Buffer.isBuffer(req.body)) return req.body.toString('utf8');
+  if (typeof req.body === 'string') return req.body;
+  if (req && typeof req.on === 'function') {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    if (chunks.length) return Buffer.concat(chunks).toString('utf8');
+  }
+  return req.body && typeof req.body === 'object' ? JSON.stringify(req.body) : '';
+}
+
+// The Stripe account sells other products too: only prices/products tagged project=evil-twin count.
+async function priceIsEvilTwin(price) {
+  if (!price) return false;
+  const prod = price.product;
+  const prodId = typeof prod === 'string' ? prod : prod && prod.id;
+  if (!prodId) return false;
+  try {
+    const p = prod && typeof prod === 'object' && prod.metadata ? prod : await stripe(`/products/${prodId}`);
+    return !!(p && p.metadata && p.metadata.project === 'evil-twin');
+  } catch (err) {
+    console.error('product lookup failed', err && err.message);
+    return false;
+  }
+}
+
+async function sessionIsEvilTwinStudio(session) {
+  if (session.metadata && session.metadata.project === 'evil-twin') return true;
+  try {
+    const items = await stripe(`/checkout/sessions/${session.id}/line_items`, { query: { limit: 1 } });
+    const item = items.data && items.data[0];
+    return !!(item && await priceIsEvilTwin(item.price));
+  } catch (err) {
+    console.error('session items lookup failed', err && err.message);
+    return false;
+  }
+}
 
 function randomKey() {
   const alphabet = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -40,8 +79,8 @@ async function upsertFromSubscription(subId, emailHint, partnerHint) {
   const partnerCode = await partnerOrNull(sql, partnerHint);
   const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer && sub.customer.id;
 
-  // Studio subscriptions ($900 or $795 per location) are not Pro licences — record the referral for invoicing.
-  if (STUDIO_AMOUNTS.includes(amount)) {
+  // Studio subscriptions are not Pro licences — record the referral for invoicing.
+  if (STUDIO_AMOUNTS.includes(amount) && await priceIsEvilTwin(price)) {
     if (partnerCode) {
       await sql`
         insert into studio_referrals (stripe_subscription_id, stripe_customer_id, partner_code, email)
@@ -154,8 +193,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
 
   try {
-    const rawBody = Buffer.isBuffer(req.body) ? req.body.toString('utf8')
-      : typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {});
+    const rawBody = await readRawBody(req);
     const sig = verifySignature(rawBody, req.headers['stripe-signature'] || req.headers['Stripe-Signature']);
     if (!sig.ok) {
       console.error('stripe webhook signature rejected:', sig.reason);
@@ -179,7 +217,7 @@ export default async function handler(req, res) {
       if (obj.mode === 'subscription' && obj.subscription) {
         const email = (obj.customer_details && obj.customer_details.email) || obj.customer_email || '';
         handled = await upsertFromSubscription(String(obj.subscription), email, ref);
-      } else if (obj.mode === 'payment' && STUDIO_PILOT_AMOUNTS.includes(obj.amount_total)) {
+      } else if (obj.mode === 'payment' && obj.payment_status === 'paid' && STUDIO_PILOT_AMOUNTS.includes(obj.amount_total) && await sessionIsEvilTwinStudio(obj)) {
         // Studio pilot (one-time $1,500): credit the partner immediately at 20%.
         const partnerCode = await partnerOrNull(sql, ref);
         if (partnerCode) {
