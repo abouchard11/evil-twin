@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Closeout · Evil Twin</title>
+<link rel="stylesheet" href="style.css">
+<script src="check.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header><div class="nav"><span class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Evil Twin">
+  <rect width="128" height="128" rx="28" fill="#0B1220"/>
+  <g transform="translate(24,20)">
+    <path d="M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z" fill="none" stroke="#B8C7E0" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(8,2)">
+    <path d="M14 6 L14 86 L34 66 L48 96 L62 90 L48 60 L74 60 Z" fill="#4F8CFF" stroke="#EAF2FF" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+</svg>
+ Evil Twin</span><span class="product">Closeout</span><span class="local">On this device</span><button id="clear">Reset</button></div></header>
+<main>
+<section class="intro">
+<div><div class="eyebrow">Payout review</div><h1>Did every payout land?</h1>
+<p>Compare payouts with deposits. Add an assistant’s report to check its work, line by line.</p></div>
+<div class="actions"><button id="sample">Try an example</button><button class="primary" id="start">Use my files</button></div>
+</section>
+<noscript>Enable JavaScript to compare your files on this device.</noscript>
+<form id="inputs" hidden>
+<div class="bar"><h2 id="inputTitle">Check a settlement month</h2><button type="button" id="cancel">Cancel</button></div>
+<div class="columns"><label>Month<input type="month" id="period" required placeholder="YYYY-MM"></label>
+<label>Currency<select id="currency"><option>USD</option><option>CAD</option><option>EUR</option><option>GBP</option><option>AUD</option></select></label></div>
+<div class="files"></div>
+<label id="priorLabel">Earlier receipt (optional)<input type="file" id="prior" accept=".json,application/json"><small>Lock the original payout list when resuming a review.</small></label>
+<details class="guide"><summary>CSV columns &amp; templates</summary>
+<p>Use one row per payout and one bank entry per payout. Both sources need the same reference. Use a consistent settlement month, even if a deposit posts later. These are normalized exports. Confirm that both cover the full period.</p>
+<div id="templates"></div>
+<p>Use UTF-8 CSV, up to 2 MiB and 10,000 records per file. IDs are case sensitive. Enter positive amounts such as 12.34 or use a column ending in _cents for whole cents. Fees may be zero. Keep refunds and grouped payments separate.</p>
+<p>The optional report needs id and status. Accepted statuses are matched, fee_verified, review, missing, duplicate and mismatch. If month or currency is absent, check that the report covers the selected period. Gross, paid and fee amounts in the report are checked only in gross_cents, paid_cents and fee_cents.</p>
+</details>
+<p class="privacy">Your files stay in this tab. No uploads, account access or payments. Download your receipt before closing.</p>
+<button type="submit" class="primary" id="run">Check every reference</button>
+</form>
+<p id="error" role="alert" hidden></p>
+<section id="results" hidden>
+<div class="bar" id="scope"><span id="source"></span><button id="replace">Replace files</button></div>
+<section class="summary" aria-live="polite" tabindex="-1">
+<div class="summaryTop"><div><div id="status" class="tag"></div><h2 id="verdict"></h2><p id="finding"></p></div><div id="meter"></div></div>
+<div class="stats" id="stats"></div>
+</section>
+<div class="work">
+<section class="list">
+<div class="bar"><h2>References</h2><input type="search" placeholder="Find ID" aria-label="Find payout ID" id="search"></div>
+<div id="filter"><button id="held">Review</button><button id="all">All</button></div>
+<div id="rows"></div><button id="more" hidden>Show more</button>
+</section>
+<aside>
+<section class="panel" id="next"><div class="eyebrow">Next step</div><h2 id="task"></h2><p id="help"></p><button class="primary" id="fix">Try corrected exports</button>
+<button id="handoff">Save recheck instructions</button></section>
+<section class="panel"><h2>Evidence</h2><div id="evidence"></div><button id="receipt">Download receipt</button><button id="verify">Check a receipt</button><input type="file" id="previous" accept=".json,application/json" hidden><p role="status" id="verification"></p></section>
+</aside>
+</div>
+</section>
+<footer>Checks the records you supply. A match does not establish that a bank settled a payment or that the exports are complete. Only share downloads with people authorized to see the records.</footer>
+</main></body></html>

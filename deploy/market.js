@@ -359,6 +359,8 @@ function showListing(item) {
   byId('availability').textContent=mac?'Free Mac tool · Harris County, Texas':tool?'Free · Runs in this browser':price;
   byId('title').textContent=item.title;
   byId('description').textContent=mac ? item.description : tool ? item.approval : 'Proposed workflow · '+item.description;
+  byId('closeoutLink').hidden=item.title!=='Marketplace payout reconciliation';
+  byId('closeoutLink').querySelector('a').href=new URL('closeout/index.html',home).href;
   byId('watchLink').hidden=item!==deeds;
   byId('harris').hidden=!mac;
   if (mac) {

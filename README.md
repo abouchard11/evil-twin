@@ -152,6 +152,10 @@ The same recipe ships as the Hermes skill
 ---
 
 <a id="get-pro"></a>
+## Check an assistant’s payout report
+
+[Closeout](docs/CLOSEOUT.md) checks each payout against its bank entry, even when a missing and a repeated deposit offset each other. Open `site/closeout/index.html` on a phone or run `eviltwin closeout` on a worker with Node.js 22+. Files stay where the check runs. Supply normalized CSVs with shared references. It cannot sign in to a bank or initiate a payment.
+
 ## Workflow marketplace
 
 [Find a workflow](https://eviltwin.midnightdev.dev/market.html) or open `site/market.html` locally. Search in your own words or choose an industry. Three tools run in your browser, one runs on your Mac and 231 proposed custom builds are available for review.
