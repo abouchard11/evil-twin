@@ -884,7 +884,16 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospa
 .empty{color:var(--mut);font-size:12px;padding:8px 0}
 input[type=text]{background:#0a0a0a;border:1px solid var(--line);border-radius:8px;padding:6px 9px;color:var(--fg);font:inherit;font-size:12px;width:100%}
 .sec{margin-bottom:18px}
+dialog{background:#161619;color:#eee;border:1px solid #555;border-radius:16px;width:min(80vw,420px);overflow-wrap:anywhere}
+dialog::backdrop{background:#000b}
+#attention,#run,.grow{overflow-wrap:anywhere;min-width:0}
+#receipt{width:100%;box-sizing:border-box;background:#111;color:#eee}
 </style></head><body>
+<dialog id="review"><h2>Review workflow</h2><p id="plan"></p>
+<p class="meta">This starts from the beginning. Check for partial changes before repeating a run.</p>
+<form method="dialog"><button>Cancel</button> <button type="button" class="pri" id="confirmRun">Run now</button></form></dialog>
+<dialog id="proof"><h2>Run receipt</h2><p>Only timing, status and step counts are included.</p>
+<textarea id="receipt" readonly rows="7"></textarea><form method="dialog"><button>Close</button> <button type="button" id="share">Share or copy</button></form></dialog>
 <header><span class="dot" id="dot"></span><h1>Evil <span>Twin</span></h1><span class="sub" id="ver">console</span></header>
 <main>
 <div>
@@ -892,7 +901,7 @@ input[type=text]{background:#0a0a0a;border:1px solid var(--line);border-radius:8
   <div class="sec"><h2>Recipes</h2><div id="recipes"><div class="empty">loading…</div></div></div>
 </div>
 <div>
-  <div class="sec"><h2>Latest run</h2><div id="run" class="card"><div class="empty">nothing yet</div></div></div>
+  <div class="sec"><h2>Needs attention</h2><div id="attention" class="card"></div></div><div class="sec"><h2>Selected run</h2><div id="run" class="card"><div class="empty">nothing yet</div></div></div>
   <div class="sec"><h2>Runs</h2><div id="runs" class="card"><div class="empty">nothing yet</div></div></div>
 </div>
 </main>
@@ -928,8 +937,19 @@ function render() {
   document.getElementById('recipes').innerHTML = state.recipes.map(r => `
     <div class="card"><div class="row"><div class="grow"><div class="name">${esc(r.title || r.name)}</div>
       <div class="meta">${esc(r.description || '')}</div></div>
-      <button class="pri" data-run="${esc(r.name)}">Run</button></div></div>`).join('') || '<div class="empty">no recipes in recipes/ or ~/.config/eviltwin/recipes</div>';
-  document.querySelectorAll('[data-run]').forEach(b => b.onclick = () => startRun(b.dataset.run, b));
+      <button class="pri" data-run="${esc(r.name)}">Review</button></div></div>`).join('') || '<div class="empty">no recipes in recipes/ or ~/.config/eviltwin/recipes</div>';
+  document.querySelectorAll('[data-run]').forEach(b => b.onclick = () => reviewRecipe(state.recipes.find(r => r.name === b.dataset.run)));
+  const latest = new Map();
+  for (const r of state.runs) {
+    if (!r.running && !latest.has(r.recipe)) latest.set(r.recipe, r);
+  }
+  document.getElementById('attention').innerHTML = [...latest.values()].filter(r => !r.ok).map(r => {
+    const failed = (r.steps || []).find(s => s.ok === false);
+    return `<div class="row"><div class="grow"><div class="name">${esc(r.recipe)}</div>
+      <div class="meta">${failed ? 'Failed at step ' + esc(failed.n) : 'Run failed'} · ${esc(r.started)}</div></div>
+      <button data-open="${esc(r.id)}">Inspect</button></div>`;
+  }).join('') || '<div class="meta">No unresolved failures in recent runs</div>';
+  document.getElementById('attention').innerHTML += '<div class="meta">Last 20 runs in this console session</div>';
   const runs = state.runs.map(r => `<div class="row"><span class="badge ${r.ok ? 'ok' : (r.running ? '' : 'bad')}">${r.running ? 'running' : (r.ok ? 'passed' : 'failed')}</span>
     <div class="grow"><div class="name">${esc(r.recipe)}</div><div class="meta">${esc(r.started || '')}</div></div>
     <button data-open="${esc(r.id)}">Open</button></div>`).join('') || '<div class="empty">nothing yet</div>';
@@ -937,19 +957,63 @@ function render() {
   document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => showRun(b.dataset.open));
   if (openRun) renderRun(openRun);
 }
+function reviewRecipe(recipe) {
+  const dialog = document.getElementById('review');
+  const p = recipe.preview;
+  const actions = p && p.actions.length ? p.actions.join(' → ') : 'No actions available';
+  document.getElementById('plan').textContent = recipe.title + ' · ' + (p ? p.app : 'Preview unavailable') +
+    ' · ' + actions + (p && p.actions.includes('shell') ? ' · Includes a shell command.' : '');
+  const button = document.getElementById('confirmRun');
+  button.disabled = !p || !p.actions.length || !state.ok;
+  if (!state.ok) document.getElementById('plan').textContent += ' · Mac driver unavailable';
+  button.onclick = () => {
+    const current = state.recipes.find(r => r.name === recipe.name);
+    dialog.close();
+    if (!current || !state.ok || JSON.stringify(current) !== JSON.stringify(recipe)) {
+      alert('Workflow or connection changed. Review again.');
+      return;
+    }
+    startRun(recipe.name, button);
+  };
+  dialog.showModal();
+}
+function showReceipt(r) {
+  const field = document.getElementById('receipt');
+  const steps = r.steps || [];
+  const stamp = x => typeof x === 'string' && /^[0-9T:+.Z-]+$/.test(x) ? x : 'Unknown';
+  field.value = ['Evil Twin · ' + (r.ok ? 'Passed' : 'Failed'), 'Started ' + stamp(r.started),
+    'Finished ' + stamp(r.finished), steps.filter(s => s.ok).length + ' of ' + steps.length + ' recorded steps passed'].join(String.fromCharCode(10));
+  document.getElementById('proof').showModal();
+  const button = document.getElementById('share');
+  button.textContent = navigator.share ? 'Share' : 'Copy';
+  button.onclick = async () => {
+    try {
+      if (navigator.share) await navigator.share({text: field.value});
+      else { await navigator.clipboard.writeText(field.value); button.textContent = 'Copied'; }
+    } catch (e) {
+      if (e.name !== 'AbortError') { field.select(); button.textContent = 'Copy manually'; }
+    }
+  };
+}
 function renderRun(r) {
   const head = `<div class="row"><span class="badge ${r.ok ? 'ok' : (r.running ? '' : 'bad')}">${r.running ? 'running' : (r.ok ? 'passed' : 'failed')}</span>
     <div class="grow"><div class="name">${esc(r.recipe)}</div><div class="meta">${esc(r.window || '')}</div></div></div>`;
-  const steps = (r.steps || []).map(s => `<div class="step"><span class="n">${s.n}</span><span class="m ${s.ok ? 'ok' : 'failed'}">${esc(s.step)}${s.message ? ' <span class="muted">— ' + esc(s.message) + '</span>' : ''}</span></div>`).join('');
+  const steps = (r.steps || []).map(s => `<div class="step"><span class="n">${esc(s.n)}</span><span class="m ${s.ok ? 'ok' : 'failed'}">${esc(s.step)}${s.message ? ' <span class="muted">— ' + esc(s.message) + '</span>' : ''}</span></div>`).join('');
   document.getElementById('run').innerHTML = head + (steps ? '<div style="margin-top:10px">' + steps + '</div>' : '') +
     (r.error ? `<pre class="failed" style="margin-top:8px">${esc(r.error)}</pre>` : '');
+  if (!r.running && r.finished) {
+    const button = document.createElement('button');
+    button.textContent = 'View receipt';
+    button.onclick = () => showReceipt(r);
+    document.getElementById('run').append(button);
+  }
 }
 async function showRun(id) { openRun = await api('/api/run?id=' + encodeURIComponent(id)); renderRun(openRun); }
 async function startRun(name, btn) {
   btn.disabled = true; btn.textContent = 'Running…';
   try { const r = await api('/api/run', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({recipe: name})});
-    openRun = r; renderRun(r); schedulePoll(); } catch (e) { btn.textContent = 'Error'; }
-  btn.disabled = false; btn.textContent = 'Run';
+    openRun = r; renderRun(r); schedulePoll(); } catch (e) { alert('Could not confirm launch. Check Runs before trying again.'); }
+  btn.disabled = false; btn.textContent = 'Run now';
 }
 function schedulePoll() {
   clearInterval(poll); poll = setInterval(async () => {
@@ -965,6 +1029,25 @@ async function refresh() { try { state = await api('/api/state'); document.getEl
 refresh(); setInterval(refresh, 4000);
 </script></body></html>
 """
+
+
+def recipe_preview(recipe):
+    """Describe actions without exposing arguments or variable values."""
+    try:
+        items = compile_steps(recipe, dict(recipe.get("vars") or {}))
+        actions = []
+        for kind, step in items:
+            if kind == "engine":
+                actions.append(str(step[0]))
+            else:
+                if "tool" in step:
+                    actions.append(str(step["tool"]))
+                if "expect" in step:
+                    actions.append("check")
+        return {"app": str((recipe.get("target") or {}).get("app") or "Unspecified"),
+                "actions": actions}
+    except (EviltwinError, TypeError, ValueError, AttributeError, KeyError):
+        return None
 
 
 class Console:
@@ -989,7 +1072,7 @@ class Console:
             try:
                 r = json.loads(path.read_text())
                 recipes.append({"name": path.stem, "title": r.get("title") or path.stem,
-                                "description": r.get("description") or ""})
+                                "preview": recipe_preview(r), "description": r.get("description") or ""})
             except (OSError, json.JSONDecodeError):
                 continue
         runs = [self.summary(r) for r in sorted(self.runs.values(), key=lambda r: r.get("seq", 0), reverse=True)[:20]]
