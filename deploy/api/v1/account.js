@@ -5,7 +5,7 @@ import { stripe } from '../../lib/stripe.js';
 import { PACKS, packMeta } from '../../lib/packs.js';
 
 export default async function handler(req, res) {
-  cors(res);
+  cors(req, res);
   if (req.method === 'OPTIONS') return send(res, 204, {});
   if (req.method !== 'GET') return send(res, 405, { error: 'method not allowed' });
 
@@ -24,6 +24,10 @@ export default async function handler(req, res) {
       select coalesce(sum(solves), 0)::int as used
       from usage_daily where key = ${lic.key} and day >= ${monthStart}::date`;
     const used = (monthRows[0] && monthRows[0].used) || 0;
+    const overRows = await sql`
+      select coalesce(sum(solves), 0)::int as n
+      from overage_daily where key = ${lic.key} and day >= ${monthStart}::date`;
+    const overageSolves = (overRows[0] && overRows[0].n) || 0;
 
     const dailyRows = await sql`
       select day::text as date, solves::int as solves
@@ -65,6 +69,8 @@ export default async function handler(req, res) {
       billing_url,
       allowance: lic.allowance || 500,
       used,
+      overage_solves: overageSolves,
+      overage_cents: overageSolves,
       overage_per_1000: lic.overage_per_1000 || 10,
       period_label: monthLabelUTC(now),
       resets: resetsLabelUTC(now),

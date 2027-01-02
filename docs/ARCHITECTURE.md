@@ -5,7 +5,7 @@ Services on this Mac, who talks to whom, and where the pixels come from.
 ```
 ┌────────────────────────────── Hermes Agent (or any MCP client) ──────────────────────────────┐
 │  system prompt: stack/hermes/prompt.md                                                       │
-│  skills: freefall-desktop-agent, mac-screen-control                                          │
+│  skills: freefall-desktop-agent, mac-screen-control, evil-twin                                          │
 │  tools:  mcp__freefall__freefall_run_task / freefall_act / freefall_observe / freefall_tasks │
 └───────────────────────────────────────────┬──────────────────────────────────────────────────┘
                                             │ MCP over stdio
@@ -20,7 +20,7 @@ Services on this Mac, who talks to whom, and where the pixels come from.
                 │ WebSocket ws://127.0.0.1:8765                        │ (headless) freefall-client
 ┌───────────────▼───────────────────────────────────┐  ┌───────────────▼───────────────────────┐
 │ Freefall.app (companion, mode = background)       │  │ cua-driver serve (daemon)             │
-│   AX tree + screen frames                         │  │   agent cursor overlay, cua.default   │
+│   AX tree + screen frames                         │  │   agent cursor overlay, com.midnightdev.eviltwin   │
 │   CGEvent posted to the target pid                │  │   arc → loop → ripple click           │
 │   Safety gate (confirmations off)                 │  └───────────────▲───────────────────────┘
 └───────────────┬───────────────────────────────────┘                  │ cua-driver call click …
@@ -62,7 +62,7 @@ cua-driver for the visible, scripted captcha clicks.
 Freefall's companion has its own buddy overlay (a small sprite), which is a
 different thing from the animated pointer that arcs, loops and ripples onto
 the click target. That pointer is cua-driver's **agent cursor** overlay
-(`theme cua.default`, profile `cua-driver-actions-v2`). Hermes's `computer_use`
+(`theme com.midnightdev.eviltwin`, set up by `stack/cursor/setup-cua.sh`). Hermes's `computer_use`
 tool uses the same daemon (`computer_use.no_overlay: false`).
 
 macOS **Reduce Motion** reduces the cursor to a fade, so the daemon is started

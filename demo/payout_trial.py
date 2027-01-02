@@ -1,11 +1,18 @@
 """Local scripted marketplace and native Mac trial. Explicit opt-in to four model requests."""
-import argparse, csv, json, os, re, subprocess, sys, time
+import argparse
+import csv
+import json
+import os
+import re
+import subprocess
+import sys
+import time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts'))
-import jev_payout as j
+import jev_payout as j  # noqa: E402
 
 def verify(d,physical):
     record,=(d/'runs').glob('*.json')
@@ -49,7 +56,8 @@ def mac(d,physical):
         app=subprocess.Popen([d/'SalesTrial',d,'--payout']+([] if physical else ['--simulate']),stdout=events,env=clean)
         try:
             for _ in range(100):
-                if (d/'wid').exists():break
+                if (d/'wid').exists():
+                    break
                 time.sleep(.1)
             subprocess.run([ROOT/'bin/eviltwin','run',d/'recipe.json','--pid',str(app.pid),
                '--window-id',(d/'wid').read_text()],env=dict(os.environ,EVILTWIN_STATE=str(d),
@@ -104,6 +112,9 @@ if __name__=='__main__':
     parser.add_argument('--verify-only',action='store_true')
     parser.add_argument('--live-jev',action='store_true')
     a=parser.parse_args()
-    if a.verify_only:print(verify(a.folder,a.physical))
-    elif a.live_jev and os.getenv('TYPESAFE_API_KEY'):run(a.folder.resolve(),a.physical)
-    else:parser.error('Set TYPESAFE_API_KEY and pass --live-jev for four billable calls')
+    if a.verify_only:
+        print(verify(a.folder, a.physical))
+    elif a.live_jev and os.getenv('TYPESAFE_API_KEY'):
+        run(a.folder.resolve(), a.physical)
+    else:
+        parser.error('Set TYPESAFE_API_KEY and pass --live-jev for four billable calls')

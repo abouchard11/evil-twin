@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -17,18 +20,28 @@ jobs:
           shellcheck install.sh stack/freefall/*.sh stack/cursor/*.sh demo/*.sh
           # stack/chrome scripts are zsh (JXA bridge); shellcheck does not parse zsh.
 
-      - name: Python compile
-        run: python3 -m py_compile demo/run_captcha.py stack/cursor/blue_click.py stack/cursor/eviltwin_mcp.py stack/cursor/check/check.py stack/freefall/freefall-brain bin/eviltwin
+      - name: Python compile (every script)
+        run: python3 -m py_compile $(git ls-files '*.py') bin/eviltwin
+
+      - name: Python lint (ruff)
+        run: |
+          python3 -m pip install --quiet ruff
+          ruff check bin/eviltwin scripts tests demo
+
+      - name: JavaScript syntax
+        run: |
+          for f in $(git ls-files '*.js' '*.mjs' | grep -v '^deploy/market/'); do node --check "$f"; done
 
       - name: Unit tests (eviltwin CLI, no driver needed)
         run: |
           python3 tests/test_eviltwin_unit.py
           python3 tests/test_harris_county.py
+          python3 tests/test_jev_payout.py
 
       - name: Marketplace landing pages and local tools
         run: |
           node tests/guide.mjs
-          node --test tests/file_check.mjs tests/packs.mjs tests/auth_codes.mjs
+          node --test tests/file_check.mjs tests/packs.mjs tests/auth_codes.mjs tests/partners_and_plans.mjs
           cd deploy && node build-market.mjs
 
       - name: Recipes are valid JSON with a name
@@ -55,3 +68,16 @@ jobs:
               plistlib.load(fh)
           print('plist ok')
           EOF
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests and Node checks on macOS
+        run: |
+          python3 tests/test_eviltwin_unit.py
+          python3 tests/test_harris_county.py
+          python3 tests/test_jev_payout.py
+          node tests/guide.mjs
+          node --test tests/file_check.mjs tests/packs.mjs tests/auth_codes.mjs tests/partners_and_plans.mjs
+          cd deploy && node build-market.mjs

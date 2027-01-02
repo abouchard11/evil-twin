@@ -9,7 +9,7 @@ import { sendLeadEmail } from '../../lib/mail.js';
 // A lead is only marked notified_at after the email actually went out; unnotified leads are
 // retried (oldest first) on the next submission, so a Gmail hiccup never loses a lead.
 export default async function handler(req, res) {
-  cors(res);
+  cors(req, res);
   if (req.method === 'OPTIONS') return send(res, 204, {});
   if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
 

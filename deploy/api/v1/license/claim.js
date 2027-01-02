@@ -2,7 +2,7 @@ import { db } from '../../../lib/db.js';
 import { cors, parseBody, send } from '../../../lib/http.js';
 import { generateKey, normalizeKey } from '../../../lib/keys.js';
 import { emailOk, getPartner } from '../../../lib/partners.js';
-import { PRO_PLANS, stripe, stripeStatusToLicense, subscriptionPeriodEnd } from '../../../lib/stripe.js';
+import { PRO_PRICES, stripe, stripeStatusToLicense, subscriptionPeriodEnd } from '../../../lib/stripe.js';
 import { issueCode, normalizeCode, requestIp, verifyCode } from '../../../lib/codes.js';
 import { sendLoginCodeEmail } from '../../../lib/mail.js';
 
@@ -13,9 +13,9 @@ async function findProSubscription(email) {
     for (const sub of subs.data || []) {
       if (!['active', 'trialing'].includes(sub.status)) continue;
       const item = sub.items && sub.items.data && sub.items.data[0];
-      const amount = item && item.price && item.price.unit_amount;
-      const meta = PRO_PLANS[amount];
-      if (meta) return { customerId: cus.id, sub, meta, amount };
+      const price = item && item.price;
+      const meta = price && PRO_PRICES[price.id];
+      if (meta) return { customerId: cus.id, sub, meta, amount: price.unit_amount || meta.amount };
     }
   }
   return null;
@@ -82,7 +82,7 @@ async function licenceForEmail(sql, email, bodyRef) {
 //   { email }              → emails a 6-digit code. Same 200 answer for every valid email (no subscriber oracle).
 //   { email, code }        → verifies the code, then returns (or issues) the licence key.
 export default async function handler(req, res) {
-  cors(res);
+  cors(req, res);
   if (req.method === 'OPTIONS') return send(res, 204, {});
   if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
 

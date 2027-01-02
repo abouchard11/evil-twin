@@ -81,6 +81,11 @@ function makePage(id, type, title, description, body) {
     '<meta property="og:title" content="' + label + '">',
     '<meta property="og:description" content="' + details + '">',
     '<meta property="og:url" content="' + url + '">',
+    '<meta property="og:image" content="' + origin + '/report/og.png">',
+    '<meta name="twitter:card" content="summary_large_image">',
+    '<meta name="twitter:title" content="' + label + '">',
+    '<meta name="twitter:description" content="' + details + '">',
+    '<meta name="twitter:image" content="' + origin + '/report/og.png">',
     '<meta name="evil-twin-' + type + '" content="' + id + '">'
   ].join('\n');
   const fallback = `<section id="initialPage">

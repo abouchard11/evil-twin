@@ -8,7 +8,7 @@ import { stripe } from '../../../lib/stripe.js';
 //   connect   → creates the Express account if needed, returns a Stripe onboarding URL
 //   dashboard → returns a Stripe Express dashboard login link (once connected)
 export default async function handler(req, res) {
-  cors(res);
+  cors(req, res);
   if (req.method === 'OPTIONS') return send(res, 204, {});
   if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
 

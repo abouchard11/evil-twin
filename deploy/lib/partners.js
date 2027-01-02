@@ -8,7 +8,8 @@ export const PRO_MONTHS = 12;
 export const STUDIO_RATE = 0.2;
 export const REF_COOKIE = 'et_ref';
 export const REF_COOKIE_MAX_AGE = 90 * 24 * 60 * 60;
-export const STUDIO_AMOUNTS = [150000, 90000, 79500];
+export const STUDIO_AMOUNTS = [150000, 90000, 79500, 70000, 60000];
+export const STUDIO_PILOT_AMOUNTS = [150000];
 
 const CODE_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
 

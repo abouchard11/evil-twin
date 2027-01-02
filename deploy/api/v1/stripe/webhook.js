@@ -1,8 +1,9 @@
 import { db } from '../../../lib/db.js';
 import { send } from '../../../lib/http.js';
 import { sendLicenseEmail } from '../../../lib/mail.js';
-import { PRO_PLANS, stripe, stripeStatusToLicense, subscriptionPeriodEnd } from '../../../lib/stripe.js';
-import { PRO_RATE, STUDIO_RATE, STUDIO_AMOUNTS, getPartner, withinProWindow } from '../../../lib/partners.js';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { PRO_PRICES, stripe, stripeStatusToLicense, subscriptionPeriodEnd } from '../../../lib/stripe.js';
+import { PRO_RATE, STUDIO_RATE, STUDIO_AMOUNTS, STUDIO_PILOT_AMOUNTS, getPartner, withinProWindow } from '../../../lib/partners.js';
 
 export const config = { maxDuration: 30 };
 
@@ -24,7 +25,8 @@ async function upsertFromSubscription(subId, emailHint, partnerHint) {
   const sql = db();
   const sub = await stripe(`/subscriptions/${subId}`);
   const item = sub.items && sub.items.data && sub.items.data[0];
-  const amount = item && item.price && item.price.unit_amount;
+  const price = item && item.price;
+  const amount = price && price.unit_amount;
 
   let email = emailHint || '';
   if (!email && sub.customer) {
@@ -49,7 +51,7 @@ async function upsertFromSubscription(subId, emailHint, partnerHint) {
     return { studio: true, partner: partnerCode };
   }
 
-  const meta = PRO_PLANS[amount];
+  const meta = PRO_PRICES[price && price.id];
   if (!meta) return { skipped: `not a Pro price (${amount})` };
   const status = stripeStatusToLicense(sub.status);
   const renewsAt = subscriptionPeriodEnd(sub);
@@ -86,7 +88,7 @@ async function recordCommission(sql, { partnerCode, kind, licenseKey, invoiceId,
   const inserted = await sql`
     insert into commissions (partner_code, kind, license_key, stripe_invoice_id, stripe_session_id, amount_cents, commission_cents, description)
     values (${partnerCode}, ${kind}, ${licenseKey || null}, ${invoiceId || null}, ${sessionId || null}, ${Math.round(Number(amountCents) || 0)}, ${commission}, ${description || null})
-    on conflict (stripe_invoice_id) do nothing
+    on conflict do nothing
     returning id`;
   return inserted[0] ? commission : null;
 }
@@ -132,13 +134,35 @@ async function handleInvoicePaid(eventObj) {
   return null;
 }
 
+// Stripe-Signature: t=<unix>,v1=<hex hmac-sha256(secret, "t.payload")>. Reject anything older than 5 min.
+function verifySignature(rawBody, header) {
+  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!secret) return { ok: false, reason: 'STRIPE_WEBHOOK_SECRET is not set' };
+  const parts = { t: [], v1: [] };
+  for (const piece of String(header || '').split(',')) {
+    const [k, v] = piece.split('=');
+    if (k && v) (parts[k.trim()] = parts[k.trim()] || []).push(v.trim());
+  }
+  const ts = Number(parts.t[0] || 0);
+  if (!ts || Math.abs(Date.now() / 1000 - ts) > 300) return { ok: false, reason: 'timestamp outside tolerance' };
+  const expected = createHmac('sha256', secret).update(`${ts}.${rawBody}`).digest('hex');
+  const match = parts.v1.some((sig) => sig.length === expected.length && timingSafeEqual(Buffer.from(sig), Buffer.from(expected)));
+  return match ? { ok: true } : { ok: false, reason: 'signature mismatch' };
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
 
   try {
-    let event = req.body;
-    if (typeof event === 'string') event = JSON.parse(event);
-    if (!event || typeof event === 'object' && !event.id && Buffer.isBuffer(req.body)) event = JSON.parse(req.body.toString('utf8'));
+    const rawBody = Buffer.isBuffer(req.body) ? req.body.toString('utf8')
+      : typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {});
+    const sig = verifySignature(rawBody, req.headers['stripe-signature'] || req.headers['Stripe-Signature']);
+    if (!sig.ok) {
+      console.error('stripe webhook signature rejected:', sig.reason);
+      return send(res, 400, { error: 'invalid signature' });
+    }
+    let event;
+    try { event = JSON.parse(rawBody); } catch { return send(res, 400, { error: 'invalid JSON' }); }
     if (!event || !event.id) return send(res, 400, { error: 'missing event id' });
 
     // Trust the event from Stripe's API rather than the raw webhook body (no body-parser dependence).
@@ -155,7 +179,7 @@ export default async function handler(req, res) {
       if (obj.mode === 'subscription' && obj.subscription) {
         const email = (obj.customer_details && obj.customer_details.email) || obj.customer_email || '';
         handled = await upsertFromSubscription(String(obj.subscription), email, ref);
-      } else if (obj.mode === 'payment' && obj.amount_total) {
+      } else if (obj.mode === 'payment' && STUDIO_PILOT_AMOUNTS.includes(obj.amount_total)) {
         // Studio pilot (one-time $1,500): credit the partner immediately at 20%.
         const partnerCode = await partnerOrNull(sql, ref);
         if (partnerCode) {

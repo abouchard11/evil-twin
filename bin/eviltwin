@@ -485,8 +485,11 @@ class Runner:
             # Keep this out of driver batches. A failed press can have an unknown outcome.
             with tempfile.TemporaryDirectory(prefix="eviltwin-guard-") as tmp:
                 helper = str(Path(tmp) / "guard")
-                subprocess.run(["swiftc", str(ROOT / "scripts/GuardedPress.swift"), "-o", helper],
-                               check=True, timeout=90)
+                try:
+                    subprocess.run(["swiftc", str(ROOT / "scripts/GuardedPress.swift"), "-o", helper],
+                                   check=True, timeout=90)
+                except (OSError, subprocess.SubprocessError) as exc:
+                    raise EviltwinError(f"guarded_press needs the Swift compiler (xcode-select --install): {exc}")
                 cmd = [helper, str(self.win["pid"]), str(self.win["window_id"]), label,
                        "1" if args.get("six_digit_suffix") is True else "0", str(seconds)]
                 with subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True) as proc:
@@ -1629,7 +1632,8 @@ def render_report(metrics: dict, client: str | None = None, title: str | None = 
                   generated: datetime | None = None, og_image: str | None = None,
                   example: bool = False) -> str:
     """One self-contained Armature page: CSS, JS, favicon inlined; fonts + OG image by URL."""
-    esc = lambda value: html.escape(str(value), quote=True)
+    def esc(value):
+        return html.escape(str(value), quote=True)
     m = metrics
     when = generated or m.get("generated") or datetime.now().astimezone()
     stamp = when.strftime("%b %-d, %Y · %H:%M") if sys.platform != "win32" else when.strftime("%b %d, %Y · %H:%M")
@@ -2231,6 +2235,9 @@ def main(argv=None) -> int:
         return 1
     except subprocess.TimeoutExpired as exc:
         print(f"eviltwin: timed out ({exc})", file=sys.stderr)
+        return 1
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print(f"eviltwin: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         return 130

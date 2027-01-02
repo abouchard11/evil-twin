@@ -1,5 +1,18 @@
-export function cors(res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+const DEFAULT_ORIGINS = ['https://eviltwin.midnightdev.dev', 'https://evil-twin-lilac.vercel.app'];
+
+// Only browser origins on the Evil Twin site (plus local dev and EVIL_TWIN_ALLOWED_ORIGINS) get CORS.
+export function cors(req, res) {
+  const origin = String((req && req.headers && (req.headers.origin || req.headers.Origin)) || '');
+  const extra = String(process.env.EVIL_TWIN_ALLOWED_ORIGINS || '')
+    .split(',').map((s) => s.trim()).filter(Boolean);
+  const allowed = new Set([...DEFAULT_ORIGINS, ...extra]);
+  const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+  if (origin && (allowed.has(origin) || local)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', DEFAULT_ORIGINS[0]);
+  }
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
 }

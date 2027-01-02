@@ -113,5 +113,17 @@ await sql`
 await sql`ALTER TABLE leads ADD COLUMN IF NOT EXISTS notified_at TIMESTAMPTZ`;
 await sql`CREATE UNIQUE INDEX IF NOT EXISTS leads_email_page_key ON leads (lower(email), page)`;
 
+await sql`
+  CREATE TABLE IF NOT EXISTS overage_daily (
+    key TEXT NOT NULL,
+    day DATE NOT NULL,
+    solves INTEGER NOT NULL DEFAULT 0,
+    billed_in TEXT,
+    PRIMARY KEY (key, day)
+  )`;
+
+// One commission per Stripe checkout session (the $1,500 pilot had a NULL invoice id and could double on retries).
+await sql`CREATE UNIQUE INDEX IF NOT EXISTS commissions_stripe_session_key ON commissions (stripe_session_id) WHERE stripe_session_id IS NOT NULL`;
+
 const cols = await sql`select table_name, column_name from information_schema.columns where table_schema = 'public' order by table_name, ordinal_position`;
 console.log(cols.map((c) => `${c.table_name}.${c.column_name}`).join('\n'));

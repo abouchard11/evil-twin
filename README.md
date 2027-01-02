@@ -55,7 +55,7 @@ Bring your own model. The demo uses a planner (DeepSeek 4.1 Flash via OpenUncens
 ```bash
 git clone https://github.com/abouchard11/evil-twin.git
 cd evil-twin
-./install.sh            # Freefall v0.2.0 + patches + app, config, LaunchAgent, cua-driver, Chrome helpers
+./install.sh            # Freefall v0.2.0 + patches + app, config, LaunchAgent, cua-driver
 ```
 
 Then:

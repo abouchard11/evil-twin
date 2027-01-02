@@ -7,7 +7,7 @@ import { stripe } from '../../../lib/stripe.js';
 // GET  /v1/partners/me?code=...&token=...   → partner info, stats, commissions
 // POST /v1/partners/me { code, token, payout_email, name?, audience? } → update details
 export default async function handler(req, res) {
-  cors(res);
+  cors(req, res);
   if (req.method === 'OPTIONS') return send(res, 204, {});
   try {
     const sql = db();

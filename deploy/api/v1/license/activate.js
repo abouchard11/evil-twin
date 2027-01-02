@@ -3,7 +3,7 @@ import { bearer, cors, parseBody, send } from '../../../lib/http.js';
 import { getLicense, isActive, normalizeKey } from '../../../lib/keys.js';
 
 export default async function handler(req, res) {
-  cors(res);
+  cors(req, res);
   if (req.method === 'OPTIONS') return send(res, 204, {});
   if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
 

@@ -38,12 +38,13 @@ export async function stripe(path, { method = 'GET', params, query } = {}) {
   return data;
 }
 
-// Stripe Pro price amounts (cents) → plan metadata. Anything else (e.g. Studio) is ignored here.
-export const PRO_PLANS = {
-  9900: { plan: 'Pro · launch yearly', plan_note: '$99/yr launch price, first 100', allowance: 250 },
-  19000: { plan: 'Pro · yearly', plan_note: '$190/year', allowance: 500 },
-  1900: { plan: 'Pro · monthly', plan_note: '$19/month', allowance: 500 },
-  3900: { plan: 'Pro · agency seat', plan_note: '$39/seat/month', allowance: 500 },
+// Evil Twin Pro prices, keyed by Stripe PRICE ID (not amount — the Stripe account sells
+// other products, so a $19 subscription from another product must not claim an Evil Twin key).
+export const PRO_PRICES = {
+  price_1UsnyjF4AnhghO8OOfiOm0Zz: { plan: 'Pro · launch yearly', plan_note: '$99/yr launch price, first 100', allowance: 250, amount: 9900 },
+  price_1UsnyhF4AnhghO8OCMYSeskk: { plan: 'Pro · yearly', plan_note: '$190/year', allowance: 500, amount: 19000 },
+  price_1UsnyfF4AnhghO8Odi9lp7jZ: { plan: 'Pro · monthly', plan_note: '$19/month', allowance: 500, amount: 1900 },
+  price_1UsnylF4AnhghO8OHwdfsoqq: { plan: 'Pro · agency seat', plan_note: '$39/seat/month', allowance: 500, amount: 3900 },
 };
 
 export function stripeStatusToLicense(status) {

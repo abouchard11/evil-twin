@@ -9,7 +9,7 @@ import { sendLoginCodeEmail } from '../../../lib/mail.js';
 //   { email } for an existing email  → emails a 6-digit code, returns { already: true, sent: true } (never the code)
 //   { email, code }                  → verifies the code and returns a fresh session { code, link, dashboard, token }
 export default async function handler(req, res) {
-  cors(res);
+  cors(req, res);
   if (req.method === 'OPTIONS') return send(res, 204, {});
   if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
 

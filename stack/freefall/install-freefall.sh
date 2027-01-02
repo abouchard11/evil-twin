@@ -25,8 +25,8 @@ usage() { sed -n '2,11p' "$0"; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --dir) DIR="$2"; shift 2 ;;
-    --version) VERSION="$2"; shift 2 ;;
+    --dir) [ -n "${2:-}" ] || { echo "--dir needs a path" >&2; exit 2; }; DIR="$2"; shift 2 ;;
+    --version) [ -n "${2:-}" ] || { echo "--version needs a tag" >&2; exit 2; }; VERSION="$2"; shift 2 ;;
     --brain-only) BRAIN_ONLY=1; shift ;;
     --always-ask) ALWAYS_ASK=1; shift ;;
     --skip-patches) SKIP_PATCHES=1; shift ;;
@@ -63,6 +63,16 @@ if [ ! -d "$DIR/.git" ]; then
 else
   if [ -n "$(git -C "$DIR" status --porcelain)" ]; then
     fail "$DIR has uncommitted changes. Commit or stash them, or pick another --dir."
+  fi
+  current="$(git -C "$DIR" describe --tags --exact-match 2>/dev/null || true)"
+  if [ "$current" != "$VERSION" ]; then
+    if ! git -C "$DIR" rev-parse -q --verify "refs/tags/$VERSION" >/dev/null 2>&1; then
+      git -C "$DIR" fetch --quiet --tags origin 2>/dev/null || true
+    fi
+    git -C "$DIR" rev-parse -q --verify "refs/tags/$VERSION" >/dev/null 2>&1 \
+      || fail "Freefall tag $VERSION is not in $DIR (try an empty --dir, or git fetch --tags there)."
+    git -C "$DIR" -c advice.detachedHead=false checkout --quiet -B evil-twin "$VERSION" \
+      || fail "could not check out $VERSION in $DIR."
   fi
 fi
 

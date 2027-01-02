@@ -4,7 +4,7 @@ import { getLicense, isActive } from '../../../lib/keys.js';
 import { PACKS } from '../../../lib/packs.js';
 
 export default async function handler(req, res) {
-  cors(res);
+  cors(req, res);
   if (req.method === 'OPTIONS') return send(res, 204, {});
   if (req.method !== 'GET') return send(res, 405, { error: 'method not allowed' });
 

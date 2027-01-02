@@ -123,6 +123,8 @@ A recipe is a JSON file: a target window, optional `vars`, and a list of steps.
 | `{"window": {"app": "…", "title_contains": "…"}}` | re-pick the target window (a dialog or new tab opened) |
 | `{"captcha": {"submit_label": "Submit", "timeout": 110}}` | hand the window to `demo/run_captcha.py`: tick → read an image grid with the vision model → click tiles → VERIFY → Submit. `cells: "1,4,7"` solves a grid by hand instead of calling a model. |
 | `{"shell": {"run": "say done"}}` | run a command after the run (a notification, a webhook, a `mv`) |
+| `{"guarded_press": {"label": "Select 4827", "seconds": 15}}` | window-bound AX press guarded by OCR + Accessibility reads (Swift helper; see `docs/GUARDED-PRESS.md`) |
+| `{"jev_payout_demo": true}` | local Jev payout pilot (needs `EVILTWIN_PAYOUT_TRIAL=<new dir>`; see `demo/payout_trial.py`) |
 
 ### Variables
 
@@ -241,7 +243,7 @@ file without loading it (it loads at next login).
 
 The Harris County job receives only `PATH` and `HOME` from the CLI. A recipe gets `PATH`, `HOME`, `EVILTWIN_STATE`
 and every `EVILTWIN_*` variable you had exported when you ran `schedule add`
-(so `EVILTWIN_VISION_API_KEY`, `EVILTWIN_RECIPES` travel with it). The plist is
+(so `EVIL_TWIN_VISION_API_KEY`, `EVILTWIN_RECIPES` travel with it). The plist is
 written `0600` because `--var` values sit in it in clear text.
 
 ## Report (Studio scoreboard)
@@ -291,5 +293,11 @@ A demo built from the sample transcripts is live at
 
 ```bash
 python3 tests/test_eviltwin_unit.py          # no driver needed (CI runs this)
-python3 tests/test_eviltwin_live.py          # builds an off-screen window and drives it
+python3 tests/test_eviltwin_live.py          # builds an off-screen window and drives it (needs clang + cua-driver)
+python3 tests/test_harris_county.py          # Harris County monitor (CI)
+python3 tests/test_jev_payout.py             # Jev payout pilot helpers (CI)
+node --test tests/file_check.mjs tests/packs.mjs tests/auth_codes.mjs   # packs, file checker, sign-in codes (CI)
+node tests/guide.mjs                         # marketplace catalogue consistency (CI)
+tests/guarded_sales.py <new-dir>            # guarded_press fixture (needs swiftc + cua-driver)
+tests/market_browser.py tests/market_simulation.mjs  # marketplace browser/simulation checks
 ```
