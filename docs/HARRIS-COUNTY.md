@@ -30,12 +30,27 @@ Run `python3 scripts/harris_county.py --workspace "$HOME/Documents/My-lots"` wit
 - `--to YYYY-MM-DD` saves a fixed inclusive cutoff. Omit both flags to reuse the saved settings.
 - Review incomplete searches before advancing the start. Results with pagination, 20 or more rows, unexpected format or failed requests require review. Try a shorter period. The process returns a nonzero exit status for incomplete searches or setup failures. Check the latest run ID before using a previously generated report.
 
+## Include free Clerk PDFs
+
+The [Clerk offers free watermarked copies](https://www.cclerk.hctx.net/PublicRecords.aspx) for eligible filings. The optional download mode needs the Python package `pypdf` as well as Playwright and Chrome. Use a private local folder. For a watchlist already set up above, run the first command once, then use the second command for subsequent checks.
+
+```sh
+python3 scripts/harris_county.py --workspace "$folder" --sign-in
+python3 scripts/harris_county.py --workspace "$folder" --pdfs
+```
+
+Sign in directly on the [Clerk's site](https://www.cclerk.hctx.net/Applications/WebSearch/Registration/Login.aspx) in the Chrome window. The interactive command waits up to 15 minutes and includes PDF collection. The Clerk offers a remember-me option and states an hour of inactivity may end the login. Chrome manages sign-in for this dedicated profile in `~/Library/Application Support/EvilTwin/Harris/`, keyed by the absolute folder path. Keep that profile private. Moving the workspace changes the profile. The monitor selects **Download PDFs** in the dedicated profile. This setting requires the English Chrome label.
+
+The repeat command runs without prompting. It checks previously downloaded files locally and follows the Clerk's numbered document link for missing copies with exact index matches. It saves a file when the Clerk delivers a free PDF download. It never places an order. A sign-in request stops further viewer requests during that pass. If access expires, reconnect once with `--sign-in`. A fully cached run does not establish whether a new download would succeed.
+
+Each accepted file must parse as a PDF, have the expected page count and contain a content stream on every page. The file number comes from the clicked link. The check does not independently identify the document text or certify the copy. A second number returning identical bytes, a changed local file, a missing receipt, a viewer without a PDF download, or a mismatch requires review. The monitor leaves existing files untouched. PDF mode exits nonzero if expected copies remain unresolved. The report links to checked copies, and `pdf-receipts.json` records file numbers, page counts and SHA-256 hashes. Each run saves its own receipt and PDF status snapshots.
+
 ## What stays in the folder
 
 - `checks.csv` distinguishes a complete search, an explicit empty response and a failed search. A failed search preserves prior filings.
 - `filings.csv` keeps one entry per normalized legal description and file number. Renaming a label preserves the history. Several lots may share a document. `index-copies/` holds public metadata extracts without party names. An exact index match does not establish title, ownership or document contents.
 - `review.csv` lists changed fields, prior hits no longer returned, uncertain matches, search failures and outstanding originals. Changes are relative to the previous observation. Earlier snapshots remain under `runs/`. Removed lots and out-of-window filings stay in history outside the current review queue.
-- `expected-pdfs.txt` lists distinct expected filenames. The monitor checks the viewer once when a document link is available. The [Clerk requires registered access](https://www.cclerk.hctx.net/Applications/WebSearch/Registration/Login.aspx) to view images. The monitor does not sign in, download originals or order copies. Save authorized files as `originals/FILE-NUMBER.pdf`. On the next run a PDF header marks a file present and unchecked. Verify its identity and completeness separately.
+- `expected-pdfs.txt` lists distinct expected filenames. Index-only mode checks the viewer once when a link is available. Save manually obtained files as `originals/FILE-NUMBER.pdf`. In index-only mode a PDF header marks the file present and unchecked. Verify the contents separately. In PDF mode a local file without a matching download receipt still needs review.
 - `summary.json` and the CSVs describe the latest run. `runs/<UTC timestamp>/` retains each summary, CSV set and expected filename list. Keep `history.json` and `period.json` for the next run. Edit only the watchlist and originals. Generated reports are replaced.
 
 Run the offline regression tests with `python3 -B tests/test_harris_county.py`.

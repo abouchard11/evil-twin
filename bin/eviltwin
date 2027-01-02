@@ -1255,6 +1255,10 @@ def cmd_harris(args) -> int:
         command.extend(["--from", args.start])
     if args.to:
         command.extend(["--to", args.to])
+    if args.sign_in:
+        command.append("--sign-in")
+    elif args.pdfs:
+        command.append("--pdfs")
     return subprocess.run(command).returncode
 
 
@@ -1286,7 +1290,8 @@ def schedule_id(name: str) -> tuple[str, str, Path]:
 
 
 def schedule_plist(name: str, recipe: str | None, at: list[str], every: str | None, days: list[str],
-                   variables: list[str], quiet: bool, *, harris_workspace: Path | None = None) -> tuple[Path, dict]:
+                   variables: list[str], quiet: bool, *, harris_workspace: Path | None = None,
+                   pdfs: bool = False) -> tuple[Path, dict]:
     """Build a LaunchAgent without installing it."""
     slug, label, path = schedule_id(name)
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin"), "HOME": os.environ.get("HOME", "")}
@@ -1296,7 +1301,11 @@ def schedule_plist(name: str, recipe: str | None, at: list[str], every: str | No
         if not (harris_workspace.expanduser() / "watchlist.csv").is_file():
             raise EviltwinError("Missing watchlist.csv. Set up the Harris County workspace first.")
         args = harris_command(harris_workspace)
+        if pdfs:
+            args.append("--pdfs")
     else:
+        if pdfs:
+            raise EviltwinError("--pdfs needs --harris-workspace DIR")
         args = [sys.executable, str(Path(__file__).resolve()), "run", recipe]
         if quiet:
             args.append("--quiet")
@@ -1386,7 +1395,7 @@ def cmd_schedule(args) -> int:
                 continue
             argv = plist.get("ProgramArguments") or []
             if len(argv) >= 4 and Path(argv[1]).name == "harris_county.py" and argv[2] == "--workspace":
-                recipe = "Harris County"
+                recipe = "Harris County + PDFs" if "--pdfs" in argv else "Harris County"
             else:
                 recipe = argv[argv.index("run") + 1] if "run" in argv else "?"
             rows.append({"name": plist["Label"].rsplit(".", 1)[1], "label": plist["Label"],
@@ -1416,8 +1425,9 @@ def cmd_schedule(args) -> int:
     if args.recipe is not None:
         load_recipe(args.recipe)
     workspace = getattr(args, "harris_workspace", None)
+    pdfs = getattr(args, "pdfs", False)
     path, plist = schedule_plist(args.name, args.recipe, args.at or [], args.every, args.days or [], args.var or [],
-                                 quiet=True, harris_workspace=workspace)
+                                 quiet=True, harris_workspace=workspace, pdfs=pdfs)
     SCHEDULE_DIR.mkdir(parents=True, exist_ok=True)
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     path.write_bytes(plistlib.dumps(plist))
@@ -1427,6 +1437,8 @@ def cmd_schedule(args) -> int:
         pass
     loaded = False if args.no_load else schedule_load(path, plist["Label"])
     target = "Harris County" if workspace is not None else f"eviltwin run {args.recipe}"
+    if pdfs:
+        target += " + PDFs"
     print(f'{args.name}: {describe_schedule(plist)} → {target}'
           + (" (saved, not loaded)" if args.no_load else (" — loaded" if loaded else " — saved")))
     print(f"log: {plist['StandardOutPath']}")
@@ -2177,6 +2189,8 @@ def build_parser() -> argparse.ArgumentParser:
     hc.add_argument("--demo", action="store_true", help="try the public sample in a separate workspace")
     hc.add_argument("--from", dest="start", metavar="YYYY-MM-DD", help="save the first day and clear any old end date")
     hc.add_argument("--to", metavar="YYYY-MM-DD", help="pin the last day for this and future runs")
+    hc.add_argument("--sign-in", action="store_true", help="open Chrome for Clerk sign-in and check for free PDFs")
+    hc.add_argument("--pdfs", action="store_true", help="check for free Clerk PDFs without waiting for sign-in")
     hc.set_defaults(func=cmd_harris)
 
     sc = sub.add_parser("schedule", help="run a recipe or Harris County watchlist on a Mac timetable")
@@ -2189,6 +2203,7 @@ def build_parser() -> argparse.ArgumentParser:
     source = sca.add_mutually_exclusive_group(required=True)
     source.add_argument("--recipe", help="recipe name or path")
     source.add_argument("--harris-workspace", type=Path, metavar="DIR", help="repeat checks for a saved Harris County watchlist")
+    sca.add_argument("--pdfs", action="store_true", help="include free PDFs with --harris-workspace, without prompting")
     sca.add_argument("--at", action="append", metavar="HH:MM", help="time(s) of day, 24-hour (repeatable)")
     sca.add_argument("--days", action="append", metavar="DAY", help="limit --at to these days (mon,tue,…)")
     sca.add_argument("--every", metavar="N[s|m|h|d]", help="instead of --at: repeat every 30m / 2h / 1d")

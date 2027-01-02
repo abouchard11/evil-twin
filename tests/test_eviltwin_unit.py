@@ -221,7 +221,8 @@ class ScheduleTest(unittest.TestCase):
         with patch.object(eviltwin, "ROOT", root), patch.dict(os.environ, {"EVILTWIN_DUMMY": "private"}):
             with patch.object(eviltwin.subprocess, "run") as run:
                 run.return_value.returncode = 1
-                for flags in (["--demo"], ["--from", "2025-06-01", "--to", "2025-06-30"], []):
+                for flags in (["--demo"], ["--from", "2025-06-01", "--to", "2025-06-30"],
+                              ["--sign-in"], ["--pdfs"], []):
                     self.assertEqual(eviltwin.main(manual + flags), 1)
                     run.assert_called_with(target + flags)
             with redirect_stdout(io.StringIO()):
@@ -237,7 +238,16 @@ class ScheduleTest(unittest.TestCase):
             with redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(eviltwin.main(["schedule", "list", "--json"]), 0)
             self.assertEqual(json.loads(output.getvalue())[0]["recipe"], "Harris County")
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(eviltwin.main(add + ["--no-load", "--pdfs"]), 0)
+            job = plistlib.loads(path.read_bytes())
+            self.assertEqual(job["ProgramArguments"], [*target, "--pdfs"])
+            self.assertEqual(set(job["EnvironmentVariables"]), {"HOME", "PATH"})
             with redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    eviltwin.main(add + ["--sign-in"])
+                self.assertEqual(eviltwin.main(["schedule", "add", "friday", "--recipe", "recaptcha-demo",
+                                                 "--at", "09:00", "--pdfs"]), 1)
                 self.assertEqual(eviltwin.main(add + ["--var", "input=invalid"]), 1)
                 (folder / "watchlist.csv").unlink()
                 self.assertEqual(eviltwin.main(add), 1)
