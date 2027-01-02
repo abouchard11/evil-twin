@@ -155,6 +155,11 @@ def pick_window(args, quiet: bool = False) -> dict:
             if w.get("window_id") == window_id:
                 return w
         return {"pid": pid, "window_id": window_id, "app_name": "?", "title": ""}
+    if window_id and not pid:
+        for w in list_windows():
+            if w.get("window_id") == window_id:
+                return w
+        raise EviltwinError(f"no window with --window-id {window_id} — list them with `eviltwin windows`")
     app = getattr(args, "app", None)
     title = getattr(args, "title_contains", None)
     if not (app or title or pid):
@@ -728,9 +733,18 @@ def doctor_rows() -> list[tuple[str, str, str]]:
     except OSError:
         rows.append(("Freefall brain", "warn", "not running (optional — only needed for freefall_run_task / MCP)"))
     has_key = any(os.environ.get(k) for k in ("EVIL_TWIN_VISION_API_KEY", "OPENAI_API_KEY"))
-    rows.append(("vision model key", "pass" if has_key else "warn",
-                 "set (image-grid captcha can use a vision model)" if has_key else
-                 "EVIL_TWIN_VISION_API_KEY not set — only --cells solves an image grid"))
+    licensed = False
+    try:
+        licensed = bool(json.loads(LICENSE_FILE.read_text()).get("key")) if LICENSE_FILE.is_file() else False
+    except (OSError, ValueError):
+        licensed = False
+    if has_key:
+        rows.append(("vision key", "pass", "set (image-grid captcha can use a vision model)"))
+    elif licensed:
+        rows.append(("vision key", "pass", "hosted Evil Twin Vision via the Pro licence in ~/.config/eviltwin/license.json"))
+    else:
+        rows.append(("vision key", "warn",
+                     "EVIL_TWIN_VISION_API_KEY not set and no Pro licence — only --cells solves an image grid"))
     return rows
 
 
@@ -1777,8 +1791,7 @@ def render_report(metrics: dict, client: str | None = None, title: str | None = 
 
     css = "\n".join([
         "/*! Armature v1.0 — MIT — https://armature.midnightdev.dev (credit kept, per Armature's licence) */",
-        _armature_asset("tokens.css"), _armature_asset("base.css"),
-        _armature_asset("components.css"), _armature_asset("effects.css"), REPORT_PAGE_CSS,
+        *[_armature_asset(name) for name in REPORT_CSS], REPORT_PAGE_CSS,
     ])
     js = _armature_asset(REPORT_JS).replace("</script", "<\\/script")
 

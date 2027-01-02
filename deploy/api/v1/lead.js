@@ -31,12 +31,19 @@ export default async function handler(req, res) {
       values (${email}, ${page}, ${note || null}, ${ip})
       on conflict (lower(email), page) do nothing`;
 
-    const pending = await sql`
-      select id, email, page, note from leads
-      where notified_at is null order by created_at asc limit 3`;
-    for (const row of pending) {
+    // Claim each unnotified lead atomically before sending; revert the claim if Gmail rejects it.
+    for (let i = 0; i < 3; i++) {
+      const claimed = await sql`
+        update leads set notified_at = now()
+        where id = (
+          select id from leads where notified_at is null
+          order by created_at asc limit 1 for update skip locked
+        )
+        returning id, email, page, note`;
+      const row = claimed[0];
+      if (!row) break;
       const ok = await sendLeadEmail(row);
-      if (ok) await sql`update leads set notified_at = now() where id = ${row.id}`;
+      if (!ok) await sql`update leads set notified_at = null where id = ${row.id}`;
     }
     return send(res, 200, { ok: true });
   } catch (err) {

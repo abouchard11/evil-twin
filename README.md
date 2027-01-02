@@ -8,7 +8,7 @@ A second, visible cursor that works the same desktop you're typing in — and ne
 
 ![Evil Twin demo — the blue agent cursor solves a reCAPTCHA while the real pointer keeps typing](assets/evil-twin.gif)
 
-[60 s MP4 (1920×1080)](assets/evil-twin.mp4) · [poster](assets/poster.png) · [assets/README.md](assets/README.md)
+[61 s MP4 (1920×1080)](assets/evil-twin.mp4) · [poster](assets/poster.png) · [assets/README.md](assets/README.md)
 
 Newer: [43 s DNS demo](https://eviltwin.midnightdev.dev/assets/share/evil-twin-dns-demo-16x9.mp4) — the blue cursor adds a real DNS record in a signed-in dashboard while the real pointer keeps typing. Site: <https://eviltwin.midnightdev.dev>
 

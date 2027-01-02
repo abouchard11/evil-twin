@@ -13,23 +13,25 @@ export default async function handler(req, res) {
     const rawKey = body.key || bearer(req);
     const deviceId = String(body.device_id || '').trim().slice(0, 200);
     const deviceName = String(body.device_name || '').trim().slice(0, 200);
+    if (!deviceId) return send(res, 400, { error: 'device_id is required' });
 
     const lic = await getLicense(sql, rawKey);
     if (!lic) return send(res, 404, { error: 'licence key not recognised' });
     if (!isActive(lic)) return send(res, 402, { error: `licence is ${lic.status}` });
-    if (deviceId && lic.device_id && lic.device_id !== deviceId) {
+
+    // One atomic statement: two Macs activating the same unbound key at once cannot both win.
+    const rows = await sql`
+      update licenses set
+        device_id = ${deviceId},
+        device_name = COALESCE(NULLIF(${deviceName}, ''), device_name),
+        activated_at = COALESCE(activated_at, now())
+      where key = ${lic.key} and (device_id is null or device_id = ${deviceId})
+      returning key, plan, email, status, device_id, device_name, activated_at`;
+    if (!rows[0]) {
       return send(res, 409, {
         error: 'This key is already active on another Mac. Run `eviltwin license deactivate` there first.',
       });
     }
-
-    const rows = await sql`
-      update licenses set
-        device_id = COALESCE(NULLIF(${deviceId}, ''), device_id),
-        device_name = COALESCE(NULLIF(${deviceName}, ''), device_name),
-        activated_at = COALESCE(activated_at, now())
-      where key = ${lic.key}
-      returning key, plan, email, status, device_id, device_name, activated_at`;
 
     return send(res, 200, {
       ok: true,

@@ -16,25 +16,28 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return send(res, 204, {});
 
   const vision = !!process.env.OPENAI_API_KEY;
-  let dbOk = !!process.env.DATABASE_URL;
-  let stripeOk = !!process.env.STRIPE_SECRET_KEY;
-  if (dbOk) {
+  const probeDb = async () => {
+    if (!process.env.DATABASE_URL) return false;
     try {
       const sql = db();
       await withTimeout(sql`select 1 as ok`, 2500);
+      return true;
     } catch (err) {
       console.error('health db failed', err && err.message);
-      dbOk = false;
+      return false;
     }
-  }
-  if (stripeOk) {
+  };
+  const probeStripe = async () => {
+    if (!process.env.STRIPE_SECRET_KEY) return false;
     try {
       await withTimeout(stripe('/balance'), 2500);
+      return true;
     } catch (err) {
       console.error('health stripe failed', err && err.message);
-      stripeOk = false;
+      return false;
     }
-  }
+  };
+  const [dbOk, stripeOk] = await Promise.all([probeDb(), probeStripe()]);
   const ok = vision && dbOk && stripeOk;
   return send(res, ok ? 200 : 503, {
     ok,

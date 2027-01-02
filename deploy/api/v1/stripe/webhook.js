@@ -2,6 +2,7 @@ import { db } from '../../../lib/db.js';
 import { send } from '../../../lib/http.js';
 import { sendLicenseEmail } from '../../../lib/mail.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { generateKey } from '../../../lib/keys.js';
 import { PRO_PRICES, stripe, stripeStatusToLicense, subscriptionPeriodEnd } from '../../../lib/stripe.js';
 import { PRO_RATE, STUDIO_RATE, STUDIO_AMOUNTS, STUDIO_PILOT_AMOUNTS, getPartner, withinProWindow } from '../../../lib/partners.js';
 
@@ -46,18 +47,12 @@ async function sessionIsEvilTwinStudio(session) {
   }
 }
 
-function randomKey() {
-  const alphabet = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-  const bytes = new Uint8Array(12);
-  globalThis.crypto.getRandomValues(bytes);
-  let s = '';
-  for (let i = 0; i < 12; i++) s += alphabet[bytes[i] % alphabet.length];
-  return `ET-PRO-${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8, 12)}`;
-}
-
-async function partnerOrNull(sql, code) {
+async function partnerOrNull(sql, code, buyerEmail) {
   const p = await getPartner(sql, code);
-  return p ? p.code : null;
+  if (!p) return null;
+  // No self-referrals: the partner's own email buying through their own link does not earn commission.
+  if (buyerEmail && p.email && String(p.email).toLowerCase() === String(buyerEmail).toLowerCase()) return null;
+  return p.code;
 }
 
 async function upsertFromSubscription(subId, emailHint, partnerHint) {
@@ -76,7 +71,7 @@ async function upsertFromSubscription(subId, emailHint, partnerHint) {
       console.error('customer lookup failed', err && err.message);
     }
   }
-  const partnerCode = await partnerOrNull(sql, partnerHint);
+  const partnerCode = await partnerOrNull(sql, partnerHint, email);
   const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer && sub.customer.id;
 
   // Studio subscriptions are not Pro licences — record the referral for invoicing.
@@ -105,7 +100,7 @@ async function upsertFromSubscription(subId, emailHint, partnerHint) {
     return { key: existing[0].key, created: false };
   }
 
-  const key = randomKey();
+  const key = generateKey();
   const inserted = await sql`
     insert into licenses (key, email, plan, plan_note, status, allowance, overage_per_1000,
                           stripe_customer_id, stripe_subscription_id, price_amount, renews_at, partner_code)
@@ -137,6 +132,7 @@ async function handleInvoicePaid(eventObj) {
   const subId = eventObj.subscription ? String(eventObj.subscription) : '';
   if (!subId) return null;
 
+  if (eventObj.currency && eventObj.currency !== 'usd') return null;
   const grossCents = eventObj.subtotal != null ? eventObj.subtotal : eventObj.amount_paid;
   if (!grossCents || grossCents <= 0) return null;
 
@@ -174,7 +170,7 @@ async function handleInvoicePaid(eventObj) {
 }
 
 // Stripe-Signature: t=<unix>,v1=<hex hmac-sha256(secret, "t.payload")>. Reject anything older than 5 min.
-function verifySignature(rawBody, header) {
+export function verifySignature(rawBody, header) {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!secret) return { ok: false, reason: 'STRIPE_WEBHOOK_SECRET is not set' };
   const parts = { t: [], v1: [] };
@@ -219,7 +215,8 @@ export default async function handler(req, res) {
         handled = await upsertFromSubscription(String(obj.subscription), email, ref);
       } else if (obj.mode === 'payment' && obj.payment_status === 'paid' && STUDIO_PILOT_AMOUNTS.includes(obj.amount_total) && await sessionIsEvilTwinStudio(obj)) {
         // Studio pilot (one-time $1,500): credit the partner immediately at 20%.
-        const partnerCode = await partnerOrNull(sql, ref);
+        const buyerEmail = (obj.customer_details && obj.customer_details.email) || obj.customer_email || '';
+        const partnerCode = await partnerOrNull(sql, ref, buyerEmail);
         if (partnerCode) {
           const c = await recordCommission(sql, {
             partnerCode,

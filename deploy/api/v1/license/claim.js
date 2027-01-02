@@ -21,10 +21,12 @@ async function findProSubscription(email) {
   return null;
 }
 
-async function resolvePartner(sql, candidates) {
+async function resolvePartner(sql, candidates, buyerEmail) {
   for (const c of candidates) {
     const p = await getPartner(sql, c);
-    if (p) return p.code;
+    if (!p) continue;
+    if (buyerEmail && p.email && String(p.email).toLowerCase() === String(buyerEmail).toLowerCase()) continue; // no self-referral
+    return p.code;
   }
   return null;
 }
@@ -34,7 +36,7 @@ async function licenceForEmail(sql, email, bodyRef) {
   const existing = await sql`select * from licenses where lower(email) = ${email} and status = 'active' order by created_at asc limit 1`;
   if (existing[0]) {
     if (!existing[0].partner_code) {
-      const ref = await resolvePartner(sql, [bodyRef]);
+      const ref = await resolvePartner(sql, [bodyRef], email);
       if (ref) await sql`update licenses set partner_code = ${ref} where key = ${existing[0].key} and partner_code is null`;
     }
     return { ok: true, key: existing[0].key, plan: existing[0].plan, found: true };
@@ -53,7 +55,7 @@ async function licenceForEmail(sql, email, bodyRef) {
   } catch (err) {
     console.error('session lookup failed', err && err.message);
   }
-  const partnerCode = await resolvePartner(sql, [sessionRef, bodyRef]);
+  const partnerCode = await resolvePartner(sql, [sessionRef, bodyRef], email);
 
   // Idempotent: a webhook may have created the licence already.
   const bySub = await sql`select * from licenses where stripe_subscription_id = ${sub.id} limit 1`;

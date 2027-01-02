@@ -9,12 +9,13 @@ export function cors(req, res) {
   const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
   if (origin && (allowed.has(origin) || local)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
-    res.setHeader('Vary', 'Origin');
   } else {
     res.setHeader('Access-Control-Allow-Origin', DEFAULT_ORIGINS[0]);
   }
+  res.setHeader('Vary', 'Origin');
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Expose-Headers', 'X-EvilTwin-Allowance, X-EvilTwin-Overage');
 }
 
 export function send(res, status, data) {

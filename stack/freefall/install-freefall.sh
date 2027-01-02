@@ -25,8 +25,8 @@ usage() { sed -n '2,11p' "$0"; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --dir) [ -n "${2:-}" ] || { echo "--dir needs a path" >&2; exit 2; }; DIR="$2"; shift 2 ;;
-    --version) [ -n "${2:-}" ] || { echo "--version needs a tag" >&2; exit 2; }; VERSION="$2"; shift 2 ;;
+    --dir) case "${2:-}" in ""|-*) echo "--dir needs a path" >&2; exit 2 ;; esac; DIR="$2"; shift 2 ;;
+    --version) case "${2:-}" in ""|-*) echo "--version needs a tag" >&2; exit 2 ;; esac; VERSION="$2"; shift 2 ;;
     --brain-only) BRAIN_ONLY=1; shift ;;
     --always-ask) ALWAYS_ASK=1; shift ;;
     --skip-patches) SKIP_PATCHES=1; shift ;;
@@ -83,10 +83,11 @@ fi
 
 if [ "$SKIP_PATCHES" = 0 ]; then
   step "Apply Evil Twin patches"
-  applied=1
-  for p in "$PATCH_DIR"/patches/*.patch; do
-    git -C "$DIR" apply --reverse --check "$p" 2>/dev/null || applied=0
-  done
+  applied=0
+  # Check the whole series at once: patch 0001 alone does not reverse-check on a fully patched tree.
+  if git -C "$DIR" apply --reverse --check "$PATCH_DIR"/patches/*.patch 2>/dev/null; then
+    applied=1
+  fi
   if [ "$applied" = 1 ]; then
     echo "patches already applied"
   else
