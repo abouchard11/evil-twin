@@ -148,7 +148,7 @@ async function handleInvoicePaid(eventObj) {
       invoiceId: eventObj.id,
       amountCents: grossCents,
       rate: PRO_RATE,
-      description: `Pro — ${lic.plan || 'subscription'} — ${lic.email || ''}`.trim(),
+      description: `Pro — ${lic.plan || 'subscription'} — ${lic.key}`,
     });
     return { pro: c };
   }
@@ -162,7 +162,7 @@ async function handleInvoicePaid(eventObj) {
       invoiceId: eventObj.id,
       amountCents: grossCents,
       rate: STUDIO_RATE,
-      description: `Studio — ${st.email || 'client'}`,
+      description: `Studio — ${st.stripe_subscription_id || 'subscription'}`,
     });
     return { studio: c };
   }
@@ -208,7 +208,7 @@ export default async function handler(req, res) {
             sessionId: obj.id,
             amountCents: obj.amount_total,
             rate: STUDIO_RATE,
-            description: `Studio pilot — ${(obj.customer_details && obj.customer_details.email) || obj.customer_email || ''}`.trim(),
+            description: `Studio pilot — ${obj.id}`,
           });
           handled = { studio_pilot: c, partner: partnerCode };
         }

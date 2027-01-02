@@ -7,7 +7,8 @@ import { neon } from '@neondatabase/serverless';
 import { stripe } from '../deploy/lib/stripe.js';
 import fs from 'node:fs';
 
-const url = process.env.DATABASE_URL || (fs.existsSync('/tmp/et-db-url') ? fs.readFileSync('/tmp/et-db-url', 'utf8').trim() : '');
+const cfg = `${process.env.HOME}/.config/evil-twin/db-url`;
+const url = process.env.DATABASE_URL || (fs.existsSync(cfg) ? fs.readFileSync(cfg, 'utf8').trim() : '') || (fs.existsSync('/tmp/et-db-url') ? fs.readFileSync('/tmp/et-db-url', 'utf8').trim() : '');
 if (!url) { console.error('DATABASE_URL is not set'); process.exit(2); }
 const sql = neon(url);
 

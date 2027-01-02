@@ -196,6 +196,17 @@ Contributions: see [CLA.md](CLA.md) (`Signed-off-by` sign-off, Apache-style lice
 
 ---
 
+## Data, privacy and backups
+
+What the hosted side stores, where, and the retention periods is on [privacy.html](https://eviltwin.midnightdev.dev/privacy.html). The database schema is `scripts/init-db.mjs` (idempotent). For a portable copy:
+
+```bash
+DATABASE_URL=... node scripts/backup-db.mjs      # writes ~/Documents/EvilTwin-backups/evil-twin-YYYY-MM-DD.json (0600), prunes >30 days
+node scripts/bill-overage.mjs --dry-run          # last month's Vision overage, $10 per 1,000 solves
+```
+
+Neon keeps point-in-time history on the plan; the JSON export above is the offline copy.
+
 ## What's ours vs upstream
 
 | Patch | File | What it changes |
@@ -221,7 +232,7 @@ Freefall brain  ── ws://127.0.0.1:8765 ──►  Freefall.app (companion)
   │  planner (your model) + Jev safety gate        │  AX tree + screen frames
   │                                                │  background CGEvent to pid
   ▼                                                ▼
-cua-driver  ── agent cursor overlay (cua.default)  Chrome / any app
+cua-driver  ── agent cursor overlay (com.midnightdev.eviltwin)  Chrome / any app
   ├─ blue_click.py: read window, click by pixel or AX, never move the pointer
   └─ eviltwin_mcp.py: the driver's tools for any agent, without its default limits
 ```

@@ -15,7 +15,6 @@ export default async function handler(req, res) {
   cors(req, res);
   if (req.method === 'OPTIONS') return send(res, 204, {});
 
-  const vision = !!process.env.OPENAI_API_KEY;
   const probeDb = async () => {
     if (!process.env.DATABASE_URL) return false;
     try {
@@ -37,7 +36,23 @@ export default async function handler(req, res) {
       return false;
     }
   };
-  const [dbOk, stripeOk] = await Promise.all([probeDb(), probeStripe()]);
+  const probeVision = async () => {
+    if (!process.env.OPENAI_API_KEY) return false;
+    try {
+      const base = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
+      const r = await withTimeout(
+        fetch(`${base}/models`, { headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` } }),
+        2500,
+      );
+      if (!r.ok) { console.error('health vision failed', r.status); return false; }
+      await r.arrayBuffer().catch(() => {});
+      return true;
+    } catch (err) {
+      console.error('health vision failed', err && err.message);
+      return false;
+    }
+  };
+  const [vision, dbOk, stripeOk] = await Promise.all([probeVision(), probeDb(), probeStripe()]);
   const ok = vision && dbOk && stripeOk;
   return send(res, ok ? 200 : 503, {
     ok,

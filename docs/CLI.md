@@ -302,6 +302,16 @@ OG/Twitter card tags (title, description, 1200×630 image, `summary_large_image`
 A demo built from the sample transcripts is live at
 <https://eviltwin.midnightdev.dev/report/demo.html> (`report/demo.html` in the repo).
 
+## License (Pro)
+
+```bash
+eviltwin license activate ET-PRO-XXXX-XXXX-XXXX   # binds the key to this Mac (~/.config/eviltwin/license.json, 0600)
+eviltwin license status                            # plan, solves used this month, device
+eviltwin license deactivate                        # frees the key for another Mac
+```
+
+With an activated Pro key the hosted Evil Twin Vision works with no API key. `doctor` shows it as `vision key: hosted Evil Twin Vision via the Pro licence`. Claim a key at <https://eviltwin.midnightdev.dev/account.html>.
+
 ## Tests
 
 ```bash

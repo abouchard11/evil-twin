@@ -14,8 +14,10 @@ const MIN_PAYOUT_CENTS = 2000;
 
 function dbUrl() {
   if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
+  const cfg = `${process.env.HOME}/.config/evil-twin/db-url`;
+  if (fs.existsSync(cfg)) return fs.readFileSync(cfg, 'utf8').trim();
   if (fs.existsSync('/tmp/et-db-url')) return fs.readFileSync('/tmp/et-db-url', 'utf8').trim();
-  throw new Error('set DATABASE_URL');
+  throw new Error('set DATABASE_URL (or write ~/.config/evil-twin/db-url)');
 }
 
 function stripeKey() {
