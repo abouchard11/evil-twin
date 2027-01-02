@@ -17,31 +17,10 @@ async function gmailAccessToken() {
   return data.access_token;
 }
 
-export async function sendLicenseEmail(to, { key, plan }) {
+async function gmailSend(to, subject, text) {
   if (!to || !process.env.GMAIL_REFRESH_TOKEN || !process.env.GMAIL_CLIENT_ID || !process.env.GMAIL_CLIENT_SECRET) return false;
   try {
     const token = await gmailAccessToken();
-    const subject = 'Your Evil Twin Pro licence key';
-    const text = [
-      'Your Evil Twin Pro licence key is:',
-      '',
-      `  ${key}`,
-      '',
-      `Plan: ${plan || 'Evil Twin Pro'}`,
-      '',
-      'Activate it on this Mac:',
-      `  eviltwin license activate ${key}`,
-      '',
-      'Your account page (key, Vision usage, recipe packs):',
-      `  ${SITE()}/account.html?key=${key}`,
-      '',
-      'Pro includes hosted Evil Twin Vision for image-grid captchas and the recipe packs.',
-      'It starts working as soon as the key is activated — no API keys to paste.',
-      '',
-      'Questions? Just reply to this email.',
-      '— Alex, Evil Twin',
-      '',
-    ].join('\r\n');
     const raw = [
       'From: Evil Twin <alex@midnightdev.dev>',
       `To: ${to}`,
@@ -59,7 +38,65 @@ export async function sendLicenseEmail(to, { key, plan }) {
     if (!r.ok) console.error('gmail send failed', r.status, await r.text().catch(() => ''));
     return r.ok;
   } catch (err) {
-    console.error('sendLicenseEmail error', err && err.message);
+    console.error('gmail send error', err && err.message);
     return false;
   }
+}
+
+export async function sendLicenseEmail(to, { key, plan }) {
+  const text = [
+    'Your Evil Twin Pro licence key is:',
+    '',
+    `  ${key}`,
+    '',
+    `Plan: ${plan || 'Evil Twin Pro'}`,
+    '',
+    'Activate it on this Mac:',
+    `  eviltwin license activate ${key}`,
+    '',
+    'Your account page (key, Vision usage, recipe packs):',
+    `  ${SITE()}/account.html`,
+    '',
+    'Pro includes hosted Evil Twin Vision for image-grid captchas and the recipe packs.',
+    'It starts working as soon as the key is activated — no API keys to paste.',
+    '',
+    'Questions? Just reply to this email.',
+    '— Alex, Evil Twin',
+    '',
+  ].join('\r\n');
+  return gmailSend(to, 'Your Evil Twin Pro licence key', text);
+}
+
+// Tells Alex someone left their email on a vertical page.
+export async function sendLeadEmail({ email, page, note }) {
+  const text = [
+    `New Evil Twin pilot lead from the ${page} page`,
+    '',
+    `  ${email}`,
+    note ? `  Note: ${note}` : '',
+    '',
+    'Reply from alex@midnightdev.dev within one business day.',
+    '',
+  ].join('\r\n');
+  return gmailSend(process.env.LEAD_NOTIFY_EMAIL || 'alex@midnightdev.dev', `Evil Twin lead (${page}): ${email}`, text);
+}
+
+// The 6-digit code that proves the mailbox belongs to the person asking for a key or a partner session.
+export async function sendLoginCodeEmail(to, { code, purpose }) {
+  const what = purpose === 'partner'
+    ? 'open your Evil Twin partner dashboard'
+    : 'collect your Evil Twin Pro licence key';
+  const text = [
+    `Your Evil Twin sign-in code is:`,
+    '',
+    `  ${code}`,
+    '',
+    `Enter it to ${what}. The code works once and expires in 10 minutes.`,
+    '',
+    'Did not ask for this? You can ignore this email — the code only works with your address.',
+    '',
+    '— Alex, Evil Twin',
+    '',
+  ].join('\r\n');
+  return gmailSend(to, 'Your Evil Twin sign-in code', text);
 }

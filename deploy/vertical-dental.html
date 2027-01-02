@@ -506,6 +506,30 @@
             <a class="btn btn--secondary btn--lg" href="https://buy.stripe.com/aFa6oH2wabxXcD4bYY08g0D">Start the $1,500 pilot</a>
           </div>
           <p class="caption" style="margin:0">Or email <a href="mailto:alex@midnightdev.dev">alex@midnightdev.dev</a> · Houston / remote install</p>
+        <div style="margin-top:16px;text-align:center">
+          <p style="margin:0 0 8px;font-size:13px">Want this run on your office's own portals? Leave your email — we reply within one business day.</p>
+          <form id="lead-form" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap" novalidate>
+            <input id="lead-email" type="email" required placeholder="Work email" aria-label="Work email" style="padding:10px 12px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;min-width:220px">
+            <button class="btn btn--secondary btn--sm" type="submit">Email me</button>
+          </form>
+          <p id="lead-msg" hidden style="margin-top:8px;font-size:13px"></p>
+        </div>
+        <script>
+        (function () {
+          var f = document.getElementById('lead-form'); if (!f) return;
+          f.addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            var input = document.getElementById('lead-email'), msg = document.getElementById('lead-msg');
+            var email = input.value.trim();
+            if (!email || email.indexOf('@') < 1) { input.focus(); return; }
+            var btn = f.querySelector('button'); btn.disabled = true;
+            fetch('/v1/lead', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify({ email: email, page: 'dental' }) })
+              .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d; }); })
+              .then(function () { msg.hidden = false; msg.textContent = 'Thanks — we will reply from alex@midnightdev.dev within one business day.'; f.reset(); btn.disabled = false; })
+              .catch(function (e) { msg.hidden = false; msg.textContent = String(e && e.message || e); btn.disabled = false; });
+          });
+        })();
+        </script>
         </div>
       </div>
     </section>

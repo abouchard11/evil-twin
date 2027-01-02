@@ -170,14 +170,14 @@ The core is free and MIT. Two paid pieces sit on top — the page is [site/index
 
 | | What it is | Price |
 |---|---|---|
-| **Pro** | Per-Mac subscription: hosted **Evil Twin Vision** for image-grid captchas (500 solves/month, no API key; $10 per 1,000 over), Pro builds and priority fixes. Recipe templates for dental, freight and county records require adaptation and testing. Vision + keys are live — `eviltwin license activate <key>`. The console and schedules are free today. | **$19/mo** or **$190/yr** — [launch: **$99/yr** for the first 100](https://buy.stripe.com/dRmbJ14EieK97iK8MM08g0B) |
-| **Studio** | Done for you: we install **one workflow** on a Mac at your desk (dental insurance verification, freight carrier onboarding, county record pulls), run a 30-day pilot, then keep it working | **$1,500** pilot → **$795/mo** for the first three locations ($900/mo after) |
+| **Pro** | Per-Mac subscription: hosted **Evil Twin Vision** for image-grid captchas (500 solves/month (250 on the $99/yr launch), no API key; $10 per 1,000 over), Pro builds and priority fixes. Recipe templates for dental, freight and county records require adaptation and testing. Vision + keys are live — `eviltwin license activate <key>`. The console and schedules are free today. | **$19/mo** or **$190/yr** — [launch: **$99/yr** for the first 100](https://buy.stripe.com/dRmbJ14EieK97iK8MM08g0B) |
+| **Studio** | Done for you: we install **one workflow** on a Mac at your desk (dental insurance verification, freight carrier onboarding, county record pulls), run a 30-day pilot (up to 500 checks), then keep it working | **$1,500** pilot → **$795/mo** for the first three locations ($900/mo after) |
 
 Buy Pro: [$99/yr launch](https://buy.stripe.com/dRmbJ14EieK97iK8MM08g0B) · [$19/month](https://buy.stripe.com/eVq9ATfiW31reLc4ww08g0z) · [$190/year](https://buy.stripe.com/7sY5kD9YC8lLgTke7608g0A) · agencies [$39/seat/month](https://buy.stripe.com/bJe28rc6KatT1YqbYY08g0C). Already Pro? Your account page is at [eviltwin.midnightdev.dev/account.html](https://eviltwin.midnightdev.dev/account.html) (key, Vision solves usage, recipe downloads — [PRO-ACCOUNT.md](PRO-ACCOUNT.md)).
 
 ### Using your Pro key
 
-1. After checkout your key (starts with `ET-PRO-`) is emailed to your checkout address; the payment link also drops you on the [account page](https://eviltwin.midnightdev.dev/account.html?claim=1) to claim it by email.
+1. After checkout your key (starts with `ET-PRO-`) is emailed to your checkout address; the payment link also drops you on the [account page](https://eviltwin.midnightdev.dev/account.html?claim=1) to claim it by email — we send a 6-digit code to that address, then show the key.
 2. Activate it on the Mac (writes `~/.config/eviltwin/license.json`, mode 0600):
 
    ```bash

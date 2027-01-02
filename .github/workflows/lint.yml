@@ -28,7 +28,7 @@ jobs:
       - name: Marketplace landing pages and local tools
         run: |
           node tests/guide.mjs
-          node --test tests/file_check.mjs tests/packs.mjs
+          node --test tests/file_check.mjs tests/packs.mjs tests/auth_codes.mjs
           cd deploy && node build-market.mjs
 
       - name: Recipes are valid JSON with a name

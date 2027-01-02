@@ -99,8 +99,8 @@
             <p class="card__text" style="margin-top:var(--sp-2)">Name and email is all we need. No contract, no fee, no minimum following — if your link brings a customer, you get paid.</p>
             <form class="form" id="join-form" style="margin-top:var(--sp-4);gap:var(--sp-4)">
               <div class="field">
-                <label class="label" for="j-name">Your name</label>
-                <input class="input" id="j-name" name="name" placeholder="Maria" autocomplete="name" required>
+                <label class="label" for="j-name">Your name <span style="opacity:.6">(new partners)</span></label>
+                <input class="input" id="j-name" name="name" placeholder="Maria" autocomplete="name">
               </div>
               <div class="field">
                 <label class="label" for="j-email">Email (private — for your link and payouts)</label>
@@ -123,6 +123,16 @@
                 <button class="btn btn--primary btn--sm" type="button" id="copy-link">Copy link</button>
               </div>
               <p class="hint" style="margin-top:var(--sp-2)">Add your payout email below when you're ready — or leave it until your first commission.</p>
+            </div>
+
+            <div id="join-code-block" hidden>
+              <p class="ok-msg" id="join-code-msg">We sent a 6-digit code to your email. Enter it to open your dashboard.</p>
+              <div class="linkrow" style="margin-top:var(--sp-3)">
+                <input class="input" id="j-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" aria-label="Email sign-in code">
+                <button class="btn btn--primary btn--sm" type="button" id="join-code-btn">Open dashboard</button>
+              </div>
+              <p class="err-msg" id="join-code-err" hidden></p>
+              <p class="hint" style="margin-top:var(--sp-2)"><a href="#" id="join-code-again">Send a new code</a> · <a href="#" id="join-code-change">Use a different email</a></p>
             </div>
           </div>
 
@@ -371,6 +381,12 @@
   var $ = function (id) { return document.getElementById(id); };
   var dash = $('partners-dash');
   var code = (params.get('p') || params.get('code') || '').trim().toLowerCase();
+  var pendingEmail = '';
+  function tokenKey(c) { return 'et_partner_token_' + c; }
+  function saveToken(c, t) { try { if (c && t) localStorage.setItem(tokenKey(c), t); } catch (e) {} }
+  function loadToken(c) { try { return localStorage.getItem(tokenKey(c)) || ''; } catch (e) { return ''; } }
+  function dropToken(c) { try { localStorage.removeItem(tokenKey(c)); } catch (e) {} }
+  var token = code ? loadToken(code) : '';
 
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
   function money(c) { return '$' + (Number(c || 0) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
@@ -408,6 +424,8 @@
     var link = location.origin + '/r/' + codeVal;
     $('join-form').hidden = true;
     $('join-result').hidden = false;
+    var codeBlock = $('join-code-block');
+    if (codeBlock) codeBlock.hidden = true;
     $('my-link').value = link;
     $('join-result-msg').textContent = (already ? 'Welcome back, ' + name + '. ' : 'You\'re in, ' + name + '. ') + 'This is your link — share it anywhere:';
     loadDashboard();
@@ -417,13 +435,26 @@
     ev.preventDefault();
     var btn = $('join-btn'), msg = $('join-msg');
     var body = { name: $('j-name').value.trim(), email: $('j-email').value.trim(), audience: $('j-audience').value.trim() };
-    if (!body.name || !body.email) return;
+    if (!body.email) return;
+    msg.hidden = true;
     btn.disabled = true; btn.textContent = 'Creating your link…';
     fetch(API_BASE + '/v1/partners/join', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d; }); })
       .then(function (d) {
-        history.replaceState(null, '', location.pathname + '?p=' + encodeURIComponent(d.code) + '#partners-dash');
-        showJoinResult(d.code, d.name || body.name, !!d.already);
+        if (d.token) {
+          token = d.token;
+          saveToken(d.code, d.token);
+          history.replaceState(null, '', location.pathname + '?p=' + encodeURIComponent(d.code) + '#partners-dash');
+          showJoinResult(d.code, d.name || body.name, !!d.already);
+          return;
+        }
+        // Existing partner: a 6-digit code is on its way; the code proves the email before the dashboard opens.
+        pendingEmail = body.email.toLowerCase();
+        $('join-form').hidden = true;
+        $('join-code-block').hidden = false;
+        $('join-code-msg').textContent = d.message || ('We sent a 6-digit code to ' + pendingEmail + ' to open your partner dashboard.');
+        $('j-code').value = '';
+        $('j-code').focus();
       })
       .catch(function (err) {
         msg.hidden = false; msg.className = 'err-msg'; msg.textContent = String(err && err.message || err);
@@ -431,16 +462,68 @@
       });
   });
 
+  function submitPartnerCode() {
+    var err = $('join-code-err'), btn = $('join-code-btn');
+    var value = $('j-code').value.replace(/\D/g, '').slice(0, 6);
+    err.hidden = true;
+    if (value.length !== 6) { $('j-code').focus(); return; }
+    btn.disabled = true; btn.textContent = 'Checking…';
+    fetch(API_BASE + '/v1/partners/join', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify({ email: pendingEmail, code: value }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d; }); })
+      .then(function (d) {
+        token = d.token;
+        saveToken(d.code, d.token);
+        history.replaceState(null, '', location.pathname + '?p=' + encodeURIComponent(d.code) + '#partners-dash');
+        showJoinResult(d.code, d.name, true);
+      })
+      .catch(function (e) {
+        err.hidden = false; err.textContent = String(e && e.message || e);
+        btn.disabled = false; btn.textContent = 'Open dashboard';
+      });
+  }
+  $('join-code-btn').addEventListener('click', submitPartnerCode);
+  $('j-code').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); submitPartnerCode(); } });
+
+  $('join-code-again').addEventListener('click', function (ev) {
+    ev.preventDefault();
+    var msg = $('join-code-msg'), err = $('join-code-err');
+    err.hidden = true;
+    fetch(API_BASE + '/v1/partners/join', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify({ email: pendingEmail }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d; }); })
+      .then(function () { msg.textContent = 'We sent a new code to ' + pendingEmail + '.'; $('j-code').value = ''; $('j-code').focus(); })
+      .catch(function (e) { err.hidden = false; err.textContent = String(e && e.message || e); });
+  });
+  $('join-code-change').addEventListener('click', function (ev) {
+    ev.preventDefault();
+    pendingEmail = '';
+    $('join-code-block').hidden = true;
+    $('join-form').hidden = false;
+    $('join-btn').disabled = false; $('join-btn').textContent = 'Get my partner link';
+    $('j-email').focus();
+  });
+
+  function askForSignIn(text) {
+    dropToken(code); token = '';
+    dash.hidden = true;
+    $('join-form').hidden = false;
+    $('join-msg').hidden = false; $('join-msg').className = 'hint';
+    $('join-msg').textContent = text;
+    $('join-btn').disabled = false; $('join-btn').textContent = 'Get my partner link';
+  }
+
   function loadDashboard() {
     if (!code) return;
+    if (!token) { askForSignIn('This dashboard needs a sign-in. Enter your partner email to get a 6-digit code.'); return; }
     dash.hidden = false;
     $('dash-sub').textContent = 'Loading your numbers…';
-    fetch(API_BASE + '/v1/partners/me?code=' + encodeURIComponent(code), { headers: { 'Accept': 'application/json' } })
+    fetch(API_BASE + '/v1/partners/me?code=' + encodeURIComponent(code) + '&token=' + encodeURIComponent(token), { headers: { 'Accept': 'application/json' } })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d; }); })
       .then(renderDashboard)
       .catch(function (err) {
+        var text = String(err && err.message || err);
+        if (/sign-in expired/i.test(text)) { askForSignIn('Enter your partner email to get a new 6-digit sign-in code.'); return; }
         dash.hidden = false;
-        $('dash-sub').textContent = 'Could not load that partner code: ' + (err && err.message || err);
+        $('dash-sub').textContent = 'Could not load that partner code: ' + text;
       });
   }
 
@@ -494,7 +577,7 @@
     err.hidden = true;
     var btn = action === 'connect' ? $('stripe-connect-btn') : $('stripe-dash-btn');
     var label = btn.textContent; btn.disabled = true; btn.textContent = 'Opening Stripe…';
-    fetch(API_BASE + '/v1/partners/payouts', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify({ code: code, action: action }) })
+    fetch(API_BASE + '/v1/partners/payouts', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify({ code: code, token: token, action: action }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d; }); })
       .then(function (d) { if (d && d.url) location.href = d.url; else throw new Error('no redirect from payout service'); })
       .catch(function (e) { err.hidden = false; err.textContent = String(e && e.message || e); btn.disabled = false; btn.textContent = label; });
@@ -508,13 +591,13 @@
   $('payout-form').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var msg = $('payout-msg');
-    fetch(API_BASE + '/v1/partners/me', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify({ code: code, payout_email: $('payout-email').value.trim() }) })
+    fetch(API_BASE + '/v1/partners/me', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify({ code: code, token: token, payout_email: $('payout-email').value.trim() }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status)); return d; }); })
       .then(function () { msg.hidden = false; msg.className = 'ok-msg'; msg.textContent = 'Saved. We\'ll use this for payouts.'; })
       .catch(function (err) { msg.hidden = false; msg.className = 'err-msg'; msg.textContent = String(err && err.message || err); });
   });
 
-  if (code) { dash.hidden = false; loadDashboard(); }
+  if (code) { loadDashboard(); }
 })();
 </script>
 </body>

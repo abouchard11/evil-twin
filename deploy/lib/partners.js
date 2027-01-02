@@ -1,3 +1,5 @@
+import { randomToken, sameHash, sha256 } from './codes.js';
+
 // Partner programme constants + helpers.
 // Pro: 50% of every payment for the first 12 months of the licence.
 // Studio: 20% of every payment for as long as the client stays (minimum 12 months of payments).
@@ -38,6 +40,17 @@ export async function getPartner(sql, rawCode) {
   if (!code) return null;
   const rows = await sql`select * from partners where code = ${code} limit 1`;
   return rows[0] || null;
+}
+
+// A partner dashboard session: 192-bit token, stored as a SHA-256 hash on the partner row.
+export function newPartnerToken() {
+  const token = randomToken();
+  return { token, hash: sha256(token) };
+}
+
+export function partnerTokenOk(partner, token) {
+  if (!partner || !partner.session_hash || !token) return false;
+  return sameHash(partner.session_hash, sha256(String(token).trim()));
 }
 
 export function addMonths(dateLike, months) {

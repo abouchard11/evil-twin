@@ -354,12 +354,12 @@ def compile_steps(recipe: dict, variables: dict) -> list[tuple[str, object]]:
             raise EviltwinError(f"step {n}: give exactly one action per step (or tool + args): {sorted(step)}")
         args = render(args, variables)
         if tool in ENGINE_STEPS:
-            items.append(("engine", (tool, args or {}, extra, keep_going)))
+            items.append(("engine", (tool, args if args is not None else {}, extra, keep_going)))
         elif tool is None:
             items.append(("driver", {"expect": render(extra["expect"], variables),
                                      **({"timeout_ms": extra["timeout_ms"]} if "timeout_ms" in extra else {})}))
         else:
-            payload = {"tool": tool, "args": args or {}}
+            payload = {"tool": tool, "args": args if args is not None else {}}
             for key, val in extra.items():
                 payload[key] = render(val, variables)
             if keep_going:
@@ -506,9 +506,11 @@ class Runner:
             raw = args.get("seconds") if isinstance(args, dict) else args
             if raw is None or raw == "":
                 raw = 1
+            if isinstance(raw, bool):
+                raise EviltwinError("wait takes seconds as a number or {\"seconds\": N}")
             try:
                 seconds = float(raw)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 raise EviltwinError("wait takes seconds as a number or {\"seconds\": N}")
             if not 0 <= seconds <= 300:
                 raise EviltwinError("wait seconds must be between 0 and 300")

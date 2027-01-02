@@ -1,10 +1,10 @@
 import { db } from '../../../lib/db.js';
-import { cors, parseBody, send, siteUrl } from '../../../lib/http.js';
-import { emailOk, getPartner } from '../../../lib/partners.js';
+import { bearer, cors, parseBody, send, siteUrl } from '../../../lib/http.js';
+import { emailOk, getPartner, partnerTokenOk } from '../../../lib/partners.js';
 import { stripe } from '../../../lib/stripe.js';
 
 // Partner payouts via Stripe Connect Express.
-// POST /v1/partners/payouts { code, action: "connect" | "dashboard" }
+// POST /v1/partners/payouts { code, token, action: "connect" | "dashboard" }
 //   connect   → creates the Express account if needed, returns a Stripe onboarding URL
 //   dashboard → returns a Stripe Express dashboard login link (once connected)
 export default async function handler(req, res) {
@@ -16,7 +16,10 @@ export default async function handler(req, res) {
     const sql = db();
     const body = parseBody(req) || {};
     const partner = await getPartner(sql, body.code);
-    if (!partner) return send(res, 404, { error: 'partner code not recognised' });
+    const token = String(body.token || bearer(req) || '').trim();
+    if (!partner || !partnerTokenOk(partner, token)) {
+      return send(res, 401, { error: 'partner sign-in expired — request a new code on the partner page' });
+    }
     const action = String(body.action || 'connect');
 
     if (!process.env.STRIPE_SECRET_KEY) return send(res, 500, { error: 'payouts are not configured' });

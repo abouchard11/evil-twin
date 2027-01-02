@@ -9,6 +9,8 @@ import json
 import os
 import pathlib
 import plistlib
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -448,6 +450,51 @@ class ReportTest(unittest.TestCase):
         self.assertIsNone(args.og_image)
         custom = eviltwin.build_parser().parse_args(["report", "--og-image", "https://x/og.png"])
         self.assertEqual(custom.og_image, "https://x/og.png")
+
+
+class PackRecipeTest(unittest.TestCase):
+    """Every Pro pack shipped by the API must compile; its wait/log steps must run here."""
+
+    def runner(self, recipe):
+        runner = eviltwin.Runner(recipe, recipe.get("vars") or {}, quiet=True)
+        return runner
+
+    def test_wait_accepts_a_bare_number(self):
+        runner = self.runner({"name": "t", "steps": [{"wait": 0.25}]})
+        with patch.object(eviltwin.time, "sleep") as slept:
+            self.assertTrue(runner.engine("wait", 0.25, {}, 1))
+            slept.assert_called_once_with(0.25)
+
+    def test_wait_rejects_bad_seconds(self):
+        runner = self.runner({"name": "t"})
+        with self.assertRaises(eviltwin.EviltwinError):
+            runner.engine("wait", {"seconds": "soon"}, {}, 1)
+        with self.assertRaises(eviltwin.EviltwinError):
+            runner.engine("wait", -1, {}, 1)
+        with self.assertRaises(eviltwin.EviltwinError):
+            runner.engine("wait", 99999, {}, 1)
+
+    def test_every_shipped_pack_recipe_compiles_and_runs_its_engine_steps(self):
+        if not shutil.which("node"):
+            self.skipTest("node is needed to read deploy/lib/packs.js")
+        code = "import('./deploy/lib/packs.js').then(m => process.stdout.write(JSON.stringify(m.PACKS)))"
+        proc = subprocess.run(["node", "-e", code], cwd=str(ROOT), capture_output=True, text=True, timeout=30)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        packs = json.loads(proc.stdout)
+        self.assertGreaterEqual(len(packs), 3)
+        for pack in packs:
+            recipe = pack["recipe"]
+            items = eviltwin.compile_steps(recipe, recipe.get("vars") or {})
+            self.assertTrue(items, pack["id"])
+            runner = self.runner(recipe)
+            for kind, payload in items:
+                if kind != "engine":
+                    continue
+                tool, args, extra, _keep = payload
+                if tool not in ("wait", "log"):
+                    continue
+                with patch.object(eviltwin.time, "sleep"):
+                    self.assertTrue(runner.engine(tool, args, extra, 1), f"{pack['id']} step {tool}")
 
 
 if __name__ == "__main__":

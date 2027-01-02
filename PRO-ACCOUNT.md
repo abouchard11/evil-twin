@@ -87,15 +87,16 @@ Everything is served from <https://eviltwin.midnightdev.dev> (Vercel project
 | `POST /v1/license/activate` | body `{key, device_id, device_name}` | binds the key to one Mac (409 if another device holds it) |
 | `POST /v1/license/deactivate` | body `{key, device_id}` | releases the Mac |
 | `GET /v1/license/status` | `Bearer ET-PRO-…` | plan, status, solves used this month, device |
-| `POST /v1/license/claim` | body `{email}` | returns the active key for that email; if none exists yet, looks up the active Pro subscription in Stripe (by price: $99/yr launch → 250 solves, $19/mo · $190/yr · $39/seat → 500 solves) and issues a key |
+| `POST /v1/license/claim` | body `{email}` then `{email, code}` | emails a 6-digit code (10 minutes, once); then verifies the code and returns the active key for that email — or looks up the active Pro subscription in Stripe (by price: $99/yr launch → 250 solves, $19/mo · $190/yr · $39/seat → 500 solves) and issues a key. Every valid email gets the same "code sent" answer (no subscriber oracle) |
 | `GET /v1/packs/<id>?key=ET-PRO-…` | key query or Bearer | downloads a Pro recipe pack (`dental-insurance`, `freight-carrier-onboarding`, `county-deed-records`) |
 | `POST /v1/stripe/webhook` | verified by re-fetching the event from Stripe | `checkout.session.completed` + `customer.subscription.*` issue/update licences and email the key via Gmail |
 | `GET /v1/health` | none | `{ok, vision, db, stripe}` |
 
 Buying: the four Pro Payment Links redirect after payment to
 `/account.html?claim=1`; the account page posts the checkout email to
-`/v1/license/claim`, gets the key, stores it in the browser and loads the
-account. Keys are `ET-PRO-XXXX-XXXX-XXXX` (40-char alphabet without ambiguous
+`/v1/license/claim`, which emails a 6-digit sign-in code to that address (10
+minutes, single use). Entering the code returns the key, which the page stores
+in the browser and loads the account. Keys are `ET-PRO-XXXX-XXXX-XXXX` (40-char alphabet without ambiguous
 glyphs). Metering resets on the 1st of each month (UTC); overage is $10 per
 1,000 and recorded for billing.
 

@@ -286,38 +286,88 @@
     return c ? c[1].toLowerCase() : '';
   }
 
-  function renderClaimForm(message) {
+  function renderClaimForm(message, opts) {
+    opts = opts || {};
+    var email = opts.email || '';
+    var codeSent = !!opts.codeSent;
     setBadge('');
+    if (!codeSent) {
+      app.innerHTML =
+        '<div class="card card--pad-lg state-card">' +
+          '<p class="card__meta">Pro purchase</p>' +
+          '<h2 class="card__title" style="font-size:var(--text-2xl);margin-top:var(--sp-2)">Find your licence key</h2>' +
+          '<p class="card__text" style="margin-top:var(--sp-2)">Enter the email you used at checkout. We email a 6-digit code to prove it is yours — then your <span class="mono nowrap">ET-PRO-</span> key opens here.</p>' +
+          (message ? '<p class="hint" style="color:var(--accent-text);margin-top:var(--sp-3)">' + esc(message) + '</p>' : '') +
+          '<form class="form" id="claim-form" style="margin-top:var(--sp-5);gap:var(--sp-4)">' +
+            '<div class="field">' +
+              '<label class="label" for="claim-email">Checkout email</label>' +
+              '<input class="input" id="claim-email" name="email" type="email" placeholder="you@example.com" autocomplete="email" required>' +
+              '<p class="hint">One Mac per key. Nothing arrives? Email <a href="mailto:alex@midnightdev.dev?subject=Evil%20Twin%20Pro%20key">alex@midnightdev.dev</a>.</p>' +
+            '</div>' +
+            '<div class="hero__actions" style="justify-content:flex-start">' +
+              '<button class="btn btn--primary" type="submit">Email me a code</button>' +
+              '<a class="btn btn--ghost" href="./account.html">I have my key</a>' +
+            '</div>' +
+          '</form>' +
+        '</div>';
+      var form = document.getElementById('claim-form');
+      var input = document.getElementById('claim-email');
+      if (email) input.value = email;
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var value = input.value.trim().toLowerCase();
+        if (!value) return;
+        var btn = form.querySelector('button[type=submit]');
+        btn.disabled = true; btn.textContent = 'Sending…';
+        fetch(API_BASE + '/v1/license/claim', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({ email: value, ref: refCode() })
+        }).then(function (res) {
+          return res.json().catch(function () { return {}; }).then(function (data) {
+            if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+            return data;
+          });
+        }).then(function () {
+          renderClaimForm('', { email: value, codeSent: true });
+        }).catch(function (err) {
+          renderClaimForm(String(err && err.message || err), { email: value });
+        });
+      });
+      input.focus();
+      return;
+    }
+
     app.innerHTML =
       '<div class="card card--pad-lg state-card">' +
         '<p class="card__meta">Pro purchase</p>' +
-        '<h2 class="card__title" style="font-size:var(--text-2xl);margin-top:var(--sp-2)">Find your licence key</h2>' +
-        '<p class="card__text" style="margin-top:var(--sp-2)">Enter the email you used at checkout. If a Pro subscription is active, your <span class="mono nowrap">ET-PRO-</span> key opens here — and it was emailed to you too.</p>' +
+        '<h2 class="card__title" style="font-size:var(--text-2xl);margin-top:var(--sp-2)">Enter your code</h2>' +
+        '<p class="card__text" style="margin-top:var(--sp-2)">If <span class="mono">' + esc(email) + '</span> has an active Pro subscription, a 6-digit code is on its way. It works once and expires in 10 minutes.</p>' +
         (message ? '<p class="hint" style="color:var(--accent-text);margin-top:var(--sp-3)">' + esc(message) + '</p>' : '') +
-        '<form class="form" id="claim-form" style="margin-top:var(--sp-5);gap:var(--sp-4)">' +
+        '<form class="form" id="claim-code-form" style="margin-top:var(--sp-5);gap:var(--sp-4)">' +
           '<div class="field">' +
-            '<label class="label" for="claim-email">Checkout email</label>' +
-            '<input class="input" id="claim-email" name="email" type="email" placeholder="you@example.com" autocomplete="email" required>' +
-            '<p class="hint">One Mac per key. Nothing found? Email <a href="mailto:alex@midnightdev.dev?subject=Evil%20Twin%20Pro%20key">alex@midnightdev.dev</a>.</p>' +
+            '<label class="label" for="claim-code">6-digit code</label>' +
+            '<input class="input" id="claim-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" required>' +
+            '<p class="hint">No email? Check spam, <a href="#" id="claim-again">send a new code</a>, or email <a href="mailto:alex@midnightdev.dev?subject=Evil%20Twin%20Pro%20key">alex@midnightdev.dev</a>.</p>' +
           '</div>' +
           '<div class="hero__actions" style="justify-content:flex-start">' +
-            '<button class="btn btn--primary" type="submit">Find my key</button>' +
+            '<button class="btn btn--primary" type="submit">Open my key</button>' +
             '<a class="btn btn--ghost" href="./account.html">I have my key</a>' +
           '</div>' +
         '</form>' +
       '</div>';
-    var form = document.getElementById('claim-form');
-    var input = document.getElementById('claim-email');
-    form.addEventListener('submit', function (ev) {
+    var codeForm = document.getElementById('claim-code-form');
+    var codeInput = document.getElementById('claim-code');
+    codeForm.addEventListener('submit', function (ev) {
       ev.preventDefault();
-      var email = input.value.trim().toLowerCase();
-      if (!email) return;
-      var btn = form.querySelector('button[type=submit]');
-      btn.disabled = true; btn.textContent = 'Looking up…';
+      var value = codeInput.value.replace(/\D/g, '').slice(0, 6);
+      if (value.length !== 6) { codeInput.focus(); return; }
+      var btn = codeForm.querySelector('button[type=submit]');
+      btn.disabled = true; btn.textContent = 'Checking…';
       fetch(API_BASE + '/v1/license/claim', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify({ email: email, ref: refCode() })
+        body: JSON.stringify({ email: email, code: value, ref: refCode() })
       }).then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (data) {
           if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
@@ -329,12 +379,25 @@
         history.replaceState(null, '', location.pathname);
         loadAccount(data.key);
       }).catch(function (err) {
-        renderClaimForm(String(err && err.message || err));
-        var again = document.getElementById('claim-email');
-        if (again) { again.value = email; again.focus(); }
+        renderClaimForm(String(err && err.message || err), { email: email, codeSent: true });
       });
     });
-    input.focus();
+    var again = document.getElementById('claim-again');
+    if (again) again.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      again.textContent = 'sending…';
+      fetch(API_BASE + '/v1/license/claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ email: email, ref: refCode() })
+      }).then(function (res) {
+        if (!res.ok) throw new Error('send failed');
+        renderClaimForm('New code sent.', { email: email, codeSent: true });
+      }).catch(function () {
+        renderClaimForm('Could not send a new code — try again.', { email: email, codeSent: true });
+      });
+    });
+    codeInput.focus();
   }
 
   function renderKeyForm(message) {
@@ -576,9 +639,9 @@
       history.replaceState(null, '', location.pathname);
       return;
     }
+    if (params.get('claim') === '1') { state.view = 'claim'; return render(); }
     var saved = recall();
     if (saved) return loadAccount(saved);
-    if (params.get('claim') === '1') { state.view = 'claim'; return render(); }
     state.view = 'key';
     renderKeyForm();
   }
