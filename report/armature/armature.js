@@ -176,23 +176,27 @@
   /* ------------------------------------------------------------------------
      [data-accent-btn] — accent picker swatches
      ------------------------------------------------------------------------ */
+  function accentName(btn) {
+    return btn.getAttribute('data-accent-set') || btn.getAttribute('data-accent-btn');
+  }
+
   function syncAccentButtons(accent) {
-    qsa('[data-accent-btn]').forEach(function (btn) {
-      var on = btn.getAttribute('data-accent-btn') === accent;
+    qsa('[data-accent-btn], [data-accent-set]').forEach(function (btn) {
+      var on = accentName(btn) === accent;
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
       btn.classList.toggle('is-active', on);
     });
   }
 
   function initAccent() {
-    var btns = qsa('[data-accent-btn]');
+    var btns = qsa('[data-accent-btn], [data-accent-set]');
     if (!btns.length) return;
 
     syncAccentButtons(root.getAttribute('data-accent') || 'iris');
 
     btns.forEach(function (btn) {
       btn.addEventListener('click', function () {
-        var name = btn.getAttribute('data-accent-btn');
+        var name = accentName(btn);
         if (!name) return;
         root.setAttribute('data-accent', name);
         save('armature-accent', name);
@@ -250,6 +254,8 @@
     var doc = el.ownerDocument;
     var index = 0;
 
+    var previous = null;
+
     function wrap(word) {
       var outer = doc.createElement('span');
       outer.className = 'word';
@@ -258,6 +264,7 @@
       inner.style.setProperty('--i', String(index));
       index += 1;
       inner.textContent = word;
+      previous = inner;
       outer.appendChild(inner);
       return outer;
     }
@@ -271,14 +278,21 @@
           var frag = doc.createDocumentFragment();
           text.split(/(\s+)/).forEach(function (part) {
             if (!part) return;
-            if (/^\s+$/.test(part)) frag.appendChild(doc.createTextNode(' '));
-            else frag.appendChild(wrap(part));
+            if (/^\s+$/.test(part)) {
+              previous = null;
+              frag.appendChild(doc.createTextNode(' '));
+            } else if (previous && /^[.,;:!?)]+$/.test(part)) {
+              // Keep punctuation adjacent to a closing inline tag on the same line.
+              previous.appendChild(doc.createTextNode(part));
+            } else {
+              frag.appendChild(wrap(part));
+            }
           });
           node.replaceChild(frag, child);
         } else if (child.nodeType === 1) {
           var tag = child.tagName;
-          if (tag === 'BR') return;
-          if (INLINE_KEEP[tag]) walk(child);
+          if (tag !== "BR" && INLINE_KEEP[tag]) walk(child);
+          else previous = null;
         }
       });
     }
@@ -809,6 +823,64 @@
     });
   }
 
+  // Template previews have no backend. Keep controls disabled until the
+  // local handlers are ready. method="dialog" also prevents network submits.
+  function initPreviews() {
+    qsa('[data-preview-form]').forEach(function (form) {
+      var status = form.nextElementSibling;
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        form.reset();
+        status.textContent = 'Demo complete. Fields cleared. Nothing was sent.';
+      });
+      form.addEventListener('input', function () { status.textContent = ''; });
+      qsa('[disabled]', form).forEach(function (field) { field.disabled = false; });
+    });
+
+    var cart = document.querySelector('[data-preview-cart]');
+    var open = document.querySelector('[data-cart-open]');
+    if (!cart || !open || !cart.showModal) return;
+    var clear = cart.querySelector('[data-cart-clear]');
+    var lines = cart.querySelector('[data-cart-lines]');
+    var items = new Map();
+
+    function render() {
+      var count = 0;
+      var total = 0;
+      lines.textContent = '';
+      items.forEach(function (qty, button) {
+        var amount = qty * Number(button.dataset.cartAdd);
+        var line = document.createElement('li');
+        line.textContent = qty + ' × ' + button.dataset.item + ' — $' + amount;
+        lines.appendChild(line);
+        count += qty;
+        total += amount;
+      });
+      cart.querySelector('[data-cart-total]').textContent = count ? 'Subtotal $' + total : 'Your cart is empty.';
+      clear.disabled = !count;
+      open.querySelector('span').textContent = count;
+      open.setAttribute('aria-label', 'Preview cart, ' + count + (count === 1 ? ' item' : ' items'));
+    }
+
+    open.addEventListener('click', function () { cart.showModal(); });
+    open.disabled = false;
+    cart.querySelector('[data-cart-close]').addEventListener('click', function () { cart.close(); });
+    clear.addEventListener('click', function () {
+      items.clear();
+      render();
+      cart.querySelector('[data-cart-close]').focus();
+    });
+    qsa('[data-cart-add]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        items.set(button, (items.get(button) || 0) + 1);
+        render();
+        cart.showModal();
+      });
+      button.disabled = false;
+    });
+    render();
+  }
+
   /* ------------------------------------------------------------------------
      Boot
      ------------------------------------------------------------------------ */
@@ -832,6 +904,7 @@
     initDrawer();
     initQty();
     initToast();
+    initPreviews();
   }
 
   window.armature = {

@@ -126,13 +126,13 @@
   display: inline-block;
   overflow: hidden;
   vertical-align: top;
-  padding-bottom: 0.1em;
-  margin-bottom: -0.1em;
+  padding-block: 0.14em 0.2em;
+  margin-block: -0.14em -0.2em;
 }
 
 .js [data-split] .word__in {
   display: inline-block;
-  transform: translateY(108%);
+  transform: translateY(120%);
   transition: transform 0.95s var(--ease-out);
   transition-delay: calc(var(--i, 0) * 55ms);
   will-change: transform;
