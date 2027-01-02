@@ -2,7 +2,7 @@ import { db } from '../../lib/db.js';
 import { stripe } from '../../lib/stripe.js';
 import { cors, send } from '../../lib/http.js';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 
 function withTimeout(promise, ms) {
   let timer;
