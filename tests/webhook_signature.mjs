@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 
 process.env.STRIPE_WEBHOOK_SECRET = 'whsec_fixture';
-const { verifySignature } = await import('../deploy/api/v1/stripe/webhook.js');
+const { verifySignature } = await import('../deploy/lib/signature.js');
 
 function sign(secret, raw, ts = Math.floor(Date.now() / 1000)) {
   const v1 = createHmac('sha256', secret).update(`${ts}.${raw}`).digest('hex');
