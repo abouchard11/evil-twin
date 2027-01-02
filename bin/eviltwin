@@ -568,11 +568,26 @@ class Runner:
         return record
 
 
-def save_run(record: dict) -> Path:
+def cmd_activation(args):
+    path = STATE_DIR / "activation.json"
+    print(path.read_text().strip() if path.exists() else '{"activated": false}')
+    return 0
+
+
+def save_run(record: dict, source="cli") -> Path:
     runs = STATE_DIR / "runs"
     runs.mkdir(parents=True, exist_ok=True)
     path = runs / f'{record["id"]}.json'
     path.write_text(json.dumps(record, indent=2) + "\n")
+    if record.get("ok") is True and record.get("steps") and record.get("finished"):
+        try:
+            with (STATE_DIR / "activation.json").open("x") as out:
+                json.dump({"activated": True, "event": "first_workflow_completed",
+                           "finished": record["finished"], "source": source}, out)
+        except FileExistsError:
+            pass
+        except OSError as exc:
+            print(f"Could not record activation: {exc}", file=sys.stderr)
     return path
 
 
@@ -809,15 +824,21 @@ input[type=text]{background:#0a0a0a;border:1px solid var(--line);border-radius:8
 </div>
 </main>
 <script>
-const T = new URLSearchParams(location.search).get('token') || '';
-const q = (p) => p + (p.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(T);
+const T = location.pathname === '/phone' ? sessionStorage.getItem('et-phone') :
+  new URLSearchParams(location.search).get('token') || '';
+const request = (path, opts={}) => fetch(path, {...opts, headers:{...opts.headers, 'X-EvilTwin-Token': T}});
 let state = {windows: [], recipes: [], runs: []}, openRun = null, shotFor = null, poll = null;
 // every value below goes through esc() before it reaches innerHTML
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-async function api(path, opts) { const r = await fetch(q(path), opts); if (!r.ok) throw new Error(r.status); return r.json(); }
-function shot(w) {
-  const img = document.getElementById('shot');
-  if (img) img.src = q('/api/shot?pid=' + w.pid + '&window_id=' + w.window_id + '&t=' + Date.now());
+async function api(path, opts) { const r = await request(path, opts); if (!r.ok) throw new Error(r.status); return r.json(); }
+async function shot(img) {
+  try {
+    const response = await request('/api/shot?pid=' + img.dataset.pid + '&window_id=' + img.dataset.win);
+    if (!response.ok) throw Error();
+    const url = URL.createObjectURL(await response.blob());
+    img.onload = img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
+  } catch { img.alt = 'Could not load screenshot'; }
 }
 function render() {
   const ws = state.windows.map(w => `
@@ -825,9 +846,11 @@ function render() {
       <div class="name">${esc(w.app_name)}</div>
       <div class="meta">${esc(w.title || '(no title)')} · ${w.width}x${w.height} · ${w.is_on_screen ? 'on-screen' : 'off-screen'}</div>
     </div><button data-shot="${w.pid}:${w.window_id}">Look</button></div>
-    ${shotFor === w.pid + ':' + w.window_id ? `<img id="shot" class="shot" src="${q('/api/shot?pid=' + w.pid + '&window_id=' + w.window_id + '&t=' + Date.now())}">` : ''}
+    ${shotFor === w.pid + ':' + w.window_id ? `<img id="shot" class="shot" data-pid="${w.pid}" data-win="${w.window_id}" alt="Loading screenshot">` : ''}
     </div>`).join('') || '<div class="empty">no windows</div>';
   document.getElementById('windows').innerHTML = ws;
+  const preview = document.getElementById('shot');
+  if (preview) shot(preview);
   document.querySelectorAll('[data-shot]').forEach(b => b.onclick = () => { shotFor = b.dataset.shot; render(); });
   document.getElementById('recipes').innerHTML = state.recipes.map(r => `
     <div class="card"><div class="row"><div class="grow"><div class="name">${esc(r.title || r.name)}</div>
@@ -905,7 +928,7 @@ class Console:
         return {k: run.get(k) for k in ("id", "recipe", "title", "ok", "running", "started", "finished",
                                         "window", "steps", "error")}
 
-    def start(self, name: str, variables: dict | None = None) -> dict:
+    def start(self, name: str, variables: dict | None = None, source="console") -> dict:
         recipe, _ = load_recipe(name)
         rid = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(2)
         run = {"id": rid, "seq": time.time(), "recipe": recipe.get("name") or name,
@@ -924,7 +947,7 @@ class Console:
                     run.update({"ok": record["ok"], "finished": record["finished"], "window": record["window"],
                                 "steps": record["steps"]})
                     record["id"] = rid
-                    save_run(record)
+                    save_run(record, source)
             except Exception as exc:  # noqa: BLE001 — the console shows whatever went wrong
                 with self.lock:
                     run.update({"ok": False, "error": f"{type(exc).__name__}: {exc}",
@@ -937,7 +960,102 @@ class Console:
         return self.summary(run)
 
 
-def make_handler(console: Console, token: str, shot_dir: Path):
+class Pairing:
+    """One scan per server. Stop the server to revoke access."""
+    def __init__(self):
+        self.code = secrets.token_urlsafe(32)
+        self.until = time.monotonic() + 120
+        self.lock = threading.Lock()
+        self.session = None
+        self.expires = 0
+
+    def redeem(self, code):
+        with self.lock:
+            if (not self.code or time.monotonic() >= self.until or
+                    not secrets.compare_digest(code.encode(), self.code.encode())):
+                return None
+            self.code = None
+            self.session = secrets.token_urlsafe(32)
+            self.expires = time.monotonic() + 8 * 3600
+            return self.session
+
+    def accepts(self, value):
+        return bool(self.session and time.monotonic() < self.expires and
+                    secrets.compare_digest(value.encode(), self.session.encode()))
+
+
+PAIR_PAGE = """<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pair Evil Twin</title><body style="background:#111;color:white;font:18px system-ui;padding:2em">
+<h1>Evil Twin</h1><p>Connecting to your Mac…</p>
+<script>
+const code = location.hash.slice(1);
+history.replaceState(null, '', '/pair');
+fetch('/pair', {method:'POST',headers:{'X-Pair-Code':code}})
+.then(async response => {
+  if (!response.ok) throw Error();
+  sessionStorage.setItem('et-phone', (await response.json()).session);
+  location.replace('/phone');
+}).catch(()=>document.querySelector('p').textContent =
+  'Pairing failed. Restart the console on your Mac and scan a fresh code.');
+</script>"""
+
+
+def private_host(host):
+    import ipaddress
+    if host == "127.0.0.1":
+        try:
+            host = subprocess.check_output(["/usr/sbin/ipconfig", "getifaddr", "en0"],
+                                           text=True).strip()
+        except (OSError, subprocess.CalledProcessError):
+            raise EviltwinError("Specify --host with your private Wi-Fi or Tailscale IPv4 address")
+    try:
+        addr = ipaddress.IPv4Address(host)
+    except ValueError:
+        raise EviltwinError("Use a private IPv4 address for --qr")
+    if not any(addr in ipaddress.ip_network(cidr) for cidr in
+               ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")):
+        raise EviltwinError("Use a private Wi-Fi or Tailscale address for --qr")
+    return str(addr)
+
+
+def show_qr(link):
+    # Core Image runs on the Mac. No external QR service or image file.
+    swift = """
+import AppKit
+import CoreImage
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+let filter = CIFilter(name: "CIQRCodeGenerator")!
+filter.setValue(FileHandle.standardInput.readDataToEndOfFile(), forKey: "inputMessage")
+let image = filter.outputImage!.transformed(by: CGAffineTransform(scaleX: 6, y: 6))
+let size = image.extent.width + 60
+let canvas = NSImage(size: NSSize(width: size, height: size))
+canvas.lockFocus()
+NSColor.white.setFill()
+NSBezierPath(rect: NSRect(origin: .zero, size: canvas.size)).fill()
+let rep = NSCIImageRep(ciImage: image)
+let qr = NSImage(size: rep.size)
+qr.addRepresentation(rep)
+qr.draw(at: NSPoint(x: 30, y: 30), from: .zero, operation: .copy, fraction: 1)
+canvas.unlockFocus()
+let view = NSImageView(image: canvas)
+view.frame = NSRect(origin: .zero, size: canvas.size)
+let alert = NSAlert()
+alert.messageText = "Scan once with your iPhone"
+alert.informativeText = "Trusted networks only. This code grants console access. Expires in two minutes. Stop the console to disconnect."
+alert.accessoryView = view
+alert.addButton(withTitle: "Hide code")
+app.activate(ignoringOtherApps: true)
+Timer.scheduledTimer(withTimeInterval: 120, repeats: false) { _ in app.abortModal() }
+alert.runModal()
+"""
+    process = subprocess.Popen(["/usr/bin/swift", "-e", swift], stdin=subprocess.PIPE)
+    process.stdin.write(link.encode())
+    process.stdin.close()
+    return process
+
+
+def make_handler(console: Console, token: str, shot_dir: Path, pairing=None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # keep the terminal clean
             pass
@@ -946,13 +1064,16 @@ def make_handler(console: Console, token: str, shot_dir: Path):
             got = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("token", [""])[0]
             if not got:
                 got = self.headers.get("X-EvilTwin-Token", "")
-            return secrets.compare_digest(got.encode("utf-8"), token.encode("utf-8"))
+            return (secrets.compare_digest(got.encode("utf-8"), token.encode("utf-8"))
+                    or bool(pairing and pairing.accepts(got)))
 
         def send(self, code: int, body: bytes, ctype: str):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Frame-Options", "DENY")
             self.end_headers()
             self.wfile.write(body)
 
@@ -961,6 +1082,13 @@ def make_handler(console: Console, token: str, shot_dir: Path):
 
         def do_GET(self):  # noqa: N802
             url = urllib.parse.urlparse(self.path)
+            if pairing:
+                if self.headers.get("Host") != "%s:%s" % self.server.server_address:
+                    return self.send_json(400, {"error": "address"})
+                if url.path == "/pair":
+                    return self.send(200, PAIR_PAGE.encode(), "text/html; charset=utf-8")
+                if url.path == "/phone":
+                    return self.send(200, PAGE.encode(), "text/html; charset=utf-8")
             if not self.authorized():
                 return self.send(401, b"eviltwin: add ?token=... to the URL\n", "text/plain")
             if url.path in ("/", "/index.html"):
@@ -996,6 +1124,14 @@ def make_handler(console: Console, token: str, shot_dir: Path):
 
         def do_POST(self):  # noqa: N802
             url = urllib.parse.urlparse(self.path)
+            if pairing:
+                if self.headers.get("Host") != "%s:%s" % self.server.server_address:
+                    return self.send_json(400, {"error": "address"})
+                if url.path == "/pair":
+                    key = pairing.redeem(self.headers.get("X-Pair-Code", ""))
+                    if not key:
+                        return self.send_json(410, {"error": "expired or used"})
+                    return self.send_json(200, {"session": key})
             if not self.authorized():
                 return self.send_json(401, {"error": "token"})
             if url.path == "/api/run":
@@ -1004,7 +1140,10 @@ def make_handler(console: Console, token: str, shot_dir: Path):
                     body = json.loads(self.rfile.read(length) or b"{}")
                     if not isinstance(body, dict) or not body.get("recipe"):
                         return self.send_json(400, {"error": 'send {"recipe": "name", "vars": {...}}'})
-                    result = console.start(body["recipe"], body.get("vars"))
+                    if pairing and pairing.accepts(self.headers.get("X-EvilTwin-Token", "")):
+                        result = console.start(body["recipe"], body.get("vars"), source="phone")
+                    else:
+                        result = console.start(body["recipe"], body.get("vars"))
                     return self.send_json(200, result)
                 except (KeyError, json.JSONDecodeError, EviltwinError) as exc:
                     return self.send_json(400, {"error": str(exc)})
@@ -1016,10 +1155,20 @@ def make_handler(console: Console, token: str, shot_dir: Path):
 def cmd_serve(args) -> int:
     token = args.token or os.environ.get("EVILTWIN_TOKEN") or secrets.token_hex(16)
     console = Console(session=args.session or DEFAULT_SESSION)
-    handler = make_handler(console, token, STATE_DIR / "shots")
+    pairing = Pairing() if getattr(args, "qr", False) else None
+    if pairing:
+        if sys.platform != "darwin":
+            raise EviltwinError("--qr needs macOS and Xcode Command Line Tools")
+        args.host = private_host(args.host)
+    handler = make_handler(console, token, STATE_DIR / "shots", pairing)
     server = ThreadingHTTPServer((args.host, args.port), handler)
     url = f"http://{args.host}:{server.server_address[1]}/?token={token}"
-    print(f"Evil Twin Console on {url}", flush=True)
+    qr = None
+    if pairing:
+        print("Private HTTP console on", args.host, "— scan on trusted Wi-Fi or Tailscale only.")
+        qr = show_qr(f"http://{args.host}:{server.server_address[1]}/pair#{pairing.code}")
+    else:
+        print(f"Evil Twin Console on {url}", flush=True)
     print("Ctrl-C to stop", flush=True)
     try:
         server.serve_forever()
@@ -1027,6 +1176,9 @@ def cmd_serve(args) -> int:
         pass
     finally:
         server.server_close()
+        if qr and qr.poll() is None:
+            qr.terminate()
+            qr.wait()
     return 0
 
 
@@ -1956,7 +2108,9 @@ def build_parser() -> argparse.ArgumentParser:
     sv.add_argument("--host", default="127.0.0.1", help="bind address (default: 127.0.0.1; use 0.0.0.0 for your LAN)")
     sv.add_argument("--port", type=int, default=8787)
     sv.add_argument("--token", help="access token (default: $EVILTWIN_TOKEN or a random one)")
+    sv.add_argument("--qr", action="store_true", help="pair once over private Wi-Fi or Tailscale (macOS)")
     sv.add_argument("--session")
+    sub.add_parser("activation", help="show local first saved success").set_defaults(func=cmd_activation)
     sv.set_defaults(func=cmd_serve)
 
     hc = sub.add_parser("harris", help="check the Harris County public index using a local watchlist")
