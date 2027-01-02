@@ -206,6 +206,10 @@ details.picker[open]>summary{border-bottom:1px solid var(--line)}
 .case__n{display:block;font-size:26px;font-weight:650;letter-spacing:-.03em;line-height:1.05;color:var(--fg)}
 .case__nums small{display:block;color:var(--mut);font-size:12px;margin-top:3px}
 .case .link{margin-top:auto;font-size:13px}
+.hero-shot{position:relative}
+.play-demo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:8px;background:rgba(8,12,20,.78);border:1px solid rgba(234,242,255,.35);color:#fff;border-radius:999px;padding:11px 18px;font:600 13px/1 var(--sans);letter-spacing:.01em;cursor:pointer;backdrop-filter:blur(6px);transition:background .15s,border-color .15s;z-index:2}
+.play-demo:hover{background:rgba(30,64,140,.88);border-color:var(--blue)}
+.play-demo[hidden]{display:none}
 </style>
   <script src="https://meridian.midnightdev.dev/meridian.js" data-site="evil-twin" defer></script>
 </head>
@@ -316,7 +320,8 @@ order,total_usd
       </div>
     </section>
     <figure class="hero-shot">
-      <video src="/assets/share/evil-twin-dns-demo-16x9.mp4" poster="/assets/share/thumbnail-1280x720.png" autoplay muted loop playsinline preload="metadata"></video>
+      <video id="heroVideo" src="/assets/share/evil-twin-dns-demo-16x9.mp4" poster="/assets/share/thumbnail-1280x720.png" muted playsinline preload="metadata"></video>
+      <button class="play-demo" id="playDemo" type="button" hidden>▶ Play demo</button>
       <figcaption>The blue Evil Twin cursor adds a real DNS record in the browser you are already signed into — no API token, no password — while the owner keeps typing in another window. The pointer never moves. <a class="link" href="/assets/share/evil-twin-dns-demo-16x9.mp4">43 s MP4</a></figcaption>
     </figure>
   </div>
@@ -592,7 +597,7 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
   var picks = [0, 2, 4, 6, 8];
   var motion = matchMedia('(prefers-reduced-motion: reduce)');
   var replay = document.getElementById('demoReplay'), stop = document.getElementById('demoStop');
-  var timer, stopped = false, visible = !window.IntersectionObserver;
+  var timer, stopped = false, autoPlayed = false, visible = !window.IntersectionObserver;
 
   function doneState(){
     chk.classList.add('on'); grid.classList.add('show');
@@ -641,22 +646,41 @@ eviltwin schedule add morning --recipe daily-leads --at 08:30</pre>
                [420, function(){ tap(verify); }],
                [650, doneState]);
     function next(){
-      if(!steps.length){
-        if(motion.matches) rest();
-        else timer = setTimeout(play, 2800);
-        return;
-      }
+      if(!steps.length){ rest(); return; }
       var step = steps.shift();
       timer = setTimeout(function(){ step[1](); next(); }, step[0]);
     }
     next();
   }
   function sync(){
-    if(visible && !document.hidden && !motion.matches && !stopped) play();
-    else rest();
+    if(motion.matches){ rest(); return; }
+    if(!visible || document.hidden){ rest(); return; }
+    if(!stopped && !autoPlayed){ autoPlayed = true; play(); }
   }
-  replay.onclick = function(){ stopped = false; play(); };
+  replay.onclick = function(){ stopped = false; autoPlayed = true; play(); };
   stop.onclick = function(){ stopped = true; rest(); replay.focus({preventScroll:true}); };
+
+  /* hero video: plays once when it is seen; Play demo replays it */
+  var hv = document.getElementById('heroVideo'), playBtn = document.getElementById('playDemo');
+  if(hv && playBtn){
+    var hvStarted = false;
+    function hvPlay(){
+      playBtn.hidden = true;
+      var pr = hv.play();
+      if(pr && pr.catch) pr.catch(function(){ playBtn.hidden = false; });
+    }
+    hv.addEventListener('ended', function(){ playBtn.hidden = false; });
+    playBtn.addEventListener('click', function(){ try{ hv.currentTime = 0; }catch(e){} hvPlay(); });
+    hv.addEventListener('click', function(){ if(hv.paused || hv.ended){ try{ hv.currentTime = 0; }catch(e){} hvPlay(); } });
+    if(motion.matches){
+      playBtn.hidden = false;
+    } else if(window.IntersectionObserver){
+      new IntersectionObserver(function(entries){
+        var entry = entries[entries.length - 1];
+        if(entry.isIntersecting && !hvStarted){ hvStarted = true; hvPlay(); }
+      }, {threshold: 0.5}).observe(hv);
+    } else { hvStarted = true; hvPlay(); }
+  }
   document.addEventListener('visibilitychange', sync);
   motion.addListener(sync);
   sync();
